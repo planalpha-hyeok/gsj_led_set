@@ -4,6 +4,7 @@ import { buildDataMap, type DataMapResult } from './dataMapping';
 import { computePower, recommendBreaker, type PowerTotals } from './powerCalc';
 import { buildCircuits, type CircuitResult } from './powerCircuit';
 import { checkReceivingCard, type CardResult } from './receivingCard';
+import { buildLayout, overlaps } from './layout';
 import { computeScreen, type ScreenInfo } from './screenLayout';
 import { computePhaseLoads, type PhaseResult } from './threePhase';
 
@@ -25,6 +26,15 @@ export interface Analysis {
 export function analyze(p: Project): Analysis {
   const issues: Issue[] = [];
   const screen = computeScreen(p);
+  const layout = buildLayout(p);
+  if (layout.items.length === 0) {
+    issues.push({ severity: 'warning', message: '화면에 캐비닛이 없습니다. "화면 배치" 탭에서 추가하세요' });
+  }
+  const over = overlaps(layout);
+  if (over.length) {
+    const names = over.slice(0, 5).map(([x, y]) => `${x.label}↔${y.label}`).join(', ');
+    issues.push({ severity: 'error', message: `캐비닛 겹침 ${over.length}곳: ${names}${over.length > 5 ? ' …' : ''}` });
+  }
   const controller = findController(p);
   const card = findCard(p);
 

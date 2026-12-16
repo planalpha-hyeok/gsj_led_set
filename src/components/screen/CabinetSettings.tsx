@@ -1,20 +1,21 @@
 import { cabinetFromModules, cabinetAreaM2 } from '../../core/cabinetBuild';
 import { findModule, layoutPresets, modules } from '../../data/modules';
 import { useProject } from '../../store/ProjectContext';
+import type { CabinetSpec } from '../../types';
 import { NumberField, Segmented, SelectField, TextField } from '../ui/Field';
-import { Section } from '../ui/Section';
 
 const CUSTOM = 'custom';
 
 /**
- * 캐비닛 사양
+ * 캐비닛 종류 1개의 사양 편집
  * - 모듈 종류 + 배치(가로 × 세로 장수) → 크기·해상도 자동 계산
  * - "직접 입력"을 고르면 크기·해상도를 직접 입력
  * - 전력: SMPS 기준 또는 ㎡당 W 기준
  */
-export function CabinetSettings() {
-  const { project: p, updateCabinet } = useProject();
-  const cab = p.cabinet;
+export function CabinetSettings({ typeId }: { typeId: string }) {
+  const { project: p, updateCabinetType } = useProject();
+  const cab = p.cabinetTypes.find((t) => t.id === typeId) ?? p.cabinetTypes[0];
+  const updateCabinet = (patch: Partial<CabinetSpec>) => updateCabinetType(cab.id, patch);
   const mod = findModule(cab.moduleId);
   const cols = cab.moduleCols ?? 1;
   const rows = cab.moduleRows ?? 1;
@@ -52,7 +53,7 @@ export function CabinetSettings() {
   };
 
   return (
-    <Section title="캐비닛 사양" icon="screen">
+    <div className="type-editor">
       <SelectField label="모듈" value={mod ? mod.id : CUSTOM} onChange={onModule}>
         {groups.map((g) => (
           <optgroup key={g} label={`${g} 모듈`}>
@@ -132,7 +133,7 @@ export function CabinetSettings() {
           <p className="hint">캐비닛 전력 = 사양서의 ㎡당 최대 소비전력 × 캐비닛 면적 ({cabinetAreaM2(cab).toFixed(4)}㎡). 사양서 값이 이미 입력 전력이므로 효율은 적용하지 않습니다.</p>
         </>
       )}
-    </Section>
+    </div>
   );
 }
 

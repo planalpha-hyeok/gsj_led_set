@@ -2,12 +2,20 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import type { Cell } from '../../types';
 import { Icon } from '../ui/Icon';
 
-/** 캐비닛 클릭/드래그 처리 (배선 편집용) */
+/** 내용(그림) 좌표 */
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** 캐비닛 클릭/드래그 처리 (배선 편집, 배치 편집) */
 export interface CellInteraction {
-  /** 캐비닛 위에서 누름. true를 돌려주면 화면 이동을 하지 않음 */
-  onDown: (cell: Cell) => boolean;
+  /** 누름 (캐비닛 위가 아니면 cell = null). true를 돌려주면 화면 이동을 하지 않고 드래그를 이어감 */
+  onDown: (cell: Cell | null, pt: Point, e: { shiftKey: boolean }) => boolean;
   /** 누른 채로 다른 캐비닛 위로 이동 */
   onMove: (cell: Cell) => void;
+  /** 누른 채로 움직일 때마다 (배치 편집의 끌어서 옮기기) */
+  onDrag?: (pt: Point) => void;
   onUp: () => void;
 }
 
@@ -20,6 +28,8 @@ interface Props {
   interaction?: CellInteraction;
   /** 항상 보이도록 따라갈 영역 (내용 좌표, 키보드 커서 위치) */
   focus?: { x: number; y: number; w: number; h: number };
+  /** 추가 CSS 클래스 (예: 배치 편집 커서 모양) */
+  className?: string;
   children: ReactNode;
 }
 
@@ -28,9 +38,8 @@ const MAX_S = 8;
 
 /** 화면 좌표에 있는 캐비닛 찾기 (터치에서도 동작하도록 elementFromPoint 사용) */
 function cellAt(x: number, y: number): Cell | null {
-  const el = document.elementFromPoint(x, y)?.closest('[data-c]');
-  if (!el) return null;
-  return { c: Number(el.getAttribute('data-c')), r: Number(el.getAttribute('data-r')) };
+  const el = document.elementFromPoint(x, y)?.closest('[data-id]');
+  return el ? el.getAttribute('data-id') : null;
 }
 
 /**
@@ -40,7 +49,7 @@ function cellAt(x: number, y: number): Cell | null {
  * - 터치: 두 손가락 벌리기/모으기로 확대·축소
  * - 내용이 화면 안에 다 들어와서 더 이동할 곳이 없으면 휠은 페이지 스크롤로 넘김
  */
-export function ZoomPan({ width, height, fitKey, interaction, focus, children }: Props) {
+export function ZoomPan({ width, height, fitKey, interaction, focus, className, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ s: 1, x: 0, y: 0 });
   const viewRef = useRef(view);
@@ -158,14 +167,15 @@ export function ZoomPan({ width, height, fitKey, interaction, focus, children }:
     if (!p) return;
     const it = interactionRef.current;
     const cell = it ? cellAt(p.x, p.y) : null;
-    if (it && cell && it.onDown(cell)) {
+    if (it && it.onDown(cell, contentPoint(p.x, p.y), { shiftKey: false })) {
       painting.current = true;
-      lastCell.current = `${cell.c},${cell.r}`;
+      lastCell.current = cell ?? '';
       const now = cellAt(cx, cy);
-      if (now && `${now.c},${now.r}` !== lastCell.current) {
-        lastCell.current = `${now.c},${now.r}`;
+      if (now && now !== lastCell.current) {
+        lastCell.current = now;
         it.onMove(now);
       }
+      it.onDrag?.(contentPoint(cx, cy));
       return;
     }
     pan.current = { x: p.x, y: p.y, vx: p.vx, vy: p.vy };
@@ -174,6 +184,13 @@ export function ZoomPan({ width, height, fitKey, interaction, focus, children }:
   const local = (cx: number, cy: number) => {
     const r = box.current!.getBoundingClientRect();
     return { x: cx - r.left, y: cy - r.top };
+  };
+
+  /** 화면 좌표 → 내용(그림) 좌표 */
+  const contentPoint = (cx: number, cy: number): Point => {
+    const l = local(cx, cy);
+    const v = viewRef.current;
+    return { x: (l.x - v.x) / v.s, y: (l.y - v.y) / v.s };
   };
 
   const startPinch = () => {
@@ -227,7 +244,7 @@ export function ZoomPan({ width, height, fitKey, interaction, focus, children }:
   return (
     <div
       ref={box}
-      className={`zoompan ${interaction ? 'editable' : ''}`}
+      className={`zoompan ${interaction ? 'editable' : ''} ${className ?? ''}`}
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest('.zoom-tools')) return;
         if (e.pointerType === 'touch') {
@@ -245,9 +262,9 @@ export function ZoomPan({ width, height, fitKey, interaction, focus, children }:
         const it = interactionRef.current;
         if (e.button === 0 && it) {
           const cell = cellAt(e.clientX, e.clientY);
-          if (cell && it.onDown(cell)) {
+          if (it.onDown(cell, contentPoint(e.clientX, e.clientY), { shiftKey: e.shiftKey })) {
             painting.current = true;
-            lastCell.current = `${cell.c},${cell.r}`;
+            lastCell.current = cell ?? '';
             capture(e);
             return;
           }
@@ -273,11 +290,11 @@ export function ZoomPan({ width, height, fitKey, interaction, focus, children }:
         }
         if (painting.current) {
           const cell = cellAt(e.clientX, e.clientY);
-          const key = cell ? `${cell.c},${cell.r}` : '';
-          if (cell && key !== lastCell.current) {
-            lastCell.current = key;
+          if (cell && cell !== lastCell.current) {
+            lastCell.current = cell;
             interactionRef.current?.onMove(cell);
           }
+          interactionRef.current?.onDrag?.(contentPoint(e.clientX, e.clientY));
           return;
         }
         const d = pan.current;

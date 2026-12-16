@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { buildLayout, neighbor } from '../../core/layout';
 import { nextFreePort } from '../../core/dataMapping';
 import { suggestPhase } from '../../core/threePhase';
 import { newDataRun, newPowerRun } from '../../store/defaults';
@@ -10,7 +11,7 @@ import type { WiringKind } from './useWiringEditor';
 type AnyRun = DataRun | PowerRun;
 
 export interface KeyboardWiring {
-  cursor: Cell;
+  cursor: Cell | null;
   drawing: boolean;
   /** 마우스로 캐비닛을 누르면 커서도 그 위치로 (배선 중이면 끝냄) */
   setCursor: (cell: Cell) => void;
@@ -30,18 +31,21 @@ export function useKeyboardWiring(
 ): KeyboardWiring {
   const { project: p, analysis: a, updateDataRuns, updatePowerRuns } = useProject();
   const runs: AnyRun[] = kind === 'data' ? p.dataRuns : p.powerRuns;
-  const [kb, setKb] = useState<{ cursor: Cell; drawing: boolean }>({ cursor: { c: 0, r: 0 }, drawing: false });
+  const [kb, setKb] = useState<{ cursor: Cell | null; drawing: boolean }>({ cursor: null, drawing: false });
+  const layout = useMemo(() => buildLayout(p), [p]);
 
   // 화면 크기가 줄면 커서를 범위 안으로
-  const cursor = { c: Math.min(kb.cursor.c, p.cols - 1), r: Math.min(kb.cursor.r, p.rows - 1) };
+  // 커서 캐비닛이 지워졌거나 아직 없으면 첫 번째(왼쪽 위) 캐비닛
+  const first = [...layout.items].sort((a, b) => a.row - b.row || a.col - b.col)[0]?.id ?? null;
+  const cursor = kb.cursor && layout.byId.has(kb.cursor) ? kb.cursor : first;
   const activeExists = runs.some((r) => r.id === activeId);
   const drawing = kb.drawing && activeExists;
 
   // 키 입력이 빠르게 이어져도 최신 값으로 계산하도록 ref에 보관
   const latest = useRef({ runs, state: { cursor, drawing, activeId } as KbState });
   latest.current = { runs, state: { cursor, drawing, activeId } };
-  const ctx = useRef({ p, a, setActiveId });
-  ctx.current = { p, a, setActiveId };
+  const ctx = useRef({ p, a, setActiveId, layout });
+  ctx.current = { p, a, setActiveId, layout };
 
   const commit = (res: KbResult<AnyRun>) => {
     const prev = latest.current;
@@ -71,11 +75,12 @@ export function useKeyboardWiring(
       if (el.closest('input, select, textarea') || document.querySelector('.modal-backdrop')) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const { runs: cur, state: s } = latest.current;
-      const { cols, rows } = ctx.current.p;
+      const lay = ctx.current.layout;
+      const nb = (from: Cell, dx: number, dy: number) => neighbor(lay, from, dx, dy);
       let res: KbResult<AnyRun> | null = null;
 
       if (e.code === 'Space') res = pressSpace(cur, s, makeRun);
-      else if (ARROWS[e.key]) res = pressArrow(cur, s, ARROWS[e.key][0], ARROWS[e.key][1], e.shiftKey, cols, rows);
+      else if (ARROWS[e.key]) res = pressArrow(cur, s, ARROWS[e.key][0], ARROWS[e.key][1], e.shiftKey, nb);
       else if (e.key === 'Backspace') res = pressBackspace(cur, s);
       else if (e.key === 'Escape') res = { runs: cur, state: { ...s, drawing: false } };
       else if (e.key === 'Tab' && cur.length > 0) {

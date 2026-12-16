@@ -28,7 +28,8 @@ export function useWiringEditor(kind: WiringKind, activeId: string | undefined, 
   };
 
   return {
-    onDown: (cell: Cell) => {
+    onDown: (cell: Cell | null) => {
+      if (cell === null) return false;
       const s = state.current;
       s.stroke += 1;
       s.key = `${kind}-stroke-${s.stroke}`;
@@ -64,7 +65,7 @@ export function useWiringEditor(kind: WiringKind, activeId: string | undefined, 
         const run = r.find((x) => x.id === id);
         if (!run) return r;
         const prev = run.cells[run.cells.length - 2];
-        if (prev && prev.c === cell.c && prev.r === cell.r) return removeLast(r, id);
+        if (prev === cell) return removeLast(r, id);
         return appendCell(r, id, cell);
       });
     },
