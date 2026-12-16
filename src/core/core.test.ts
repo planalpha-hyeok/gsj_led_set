@@ -10,6 +10,7 @@ import { nextFreePort } from './dataMapping';
 import { buildLayout, neighbor, overlaps, touching } from './layout';
 import { duplicate, fillOrigin, snapDelta } from './layoutEdit';
 import { effectivePortCapacity } from './portCapacity';
+import { applyPowerPreset, detectPowerPreset } from './powerPresets';
 import { computePhaseLoads, suggestPhase } from './threePhase';
 
 /** 기본 프로젝트(640×480 P1.86, 5×3, X4m)에서 열 c, 행 r 캐비닛 id */
@@ -51,10 +52,10 @@ describe('기본 프로젝트', () => {
     expect(a.circuits.unassigned).toBe(0);
     expect(a.issues.filter((i) => i.severity === 'error')).toEqual([]);
     expect(a.data!.ports[0].load).toBeCloseTo(532512 / 655360, 6);
-    // SMPS 200W ÷ 0.85 = 235.3W, ÷ (220 × 0.95) = 1.126A × 9
-    expect(a.power.cabinetW).toBeCloseTo(200 / 0.85, 6);
-    expect(a.circuits.circuits[0].currentA).toBeCloseTo((200 / 0.85 / 209) * 9, 6);
-    expect(a.circuits.cabinetsPerCircuit).toBe(14);
+    // 회사 기준: SMPS 200W 그대로, ÷ (220 × 0.95) = 0.957A × 9, 한 라인 3,700W → 18개
+    expect(a.power.cabinetW).toBeCloseTo(200, 6);
+    expect(a.circuits.circuits[0].currentA).toBeCloseTo((200 / 209) * 9, 6);
+    expect(a.circuits.cabinetsPerCircuit).toBe(18);
   });
 });
 
@@ -80,6 +81,8 @@ describe('수동 배선 검사', () => {
   it('회로 과부하', () => {
     const p = wired();
     p.powerRuns = [{ id: 'x', phase: 'L1', cells: p.cabinets.map((c) => c.id) }];
+    expect(analyze(p).issues.some((i) => i.message.includes('회로 과부하'))).toBe(false); // 15 × 200W = 3,000W ≤ 3,700W
+    p.power = { ...p.power, lineLimitW: 2800 };
     expect(analyze(p).issues.some((i) => i.message.includes('회로 과부하'))).toBe(true);
   });
   it('캐비닛을 지우면 배선에서도 빠짐 (정규화)', () => {
@@ -185,7 +188,7 @@ describe('자유 배치 (캐비닛마다 크기·위치 다름)', () => {
   });
   it('전력·수신카드는 캐비닛마다 계산 (SMPS 같으면 크기 무관)', () => {
     const a = analyze(free());
-    expect(a.power.totalW).toBeCloseTo((200 / 0.85) * 5, 6);
+    expect(a.power.totalW).toBeCloseTo(200 * 5, 6);
     expect(a.cardResult!.totalCards).toBe(5);
   });
 });
@@ -241,18 +244,28 @@ describe('이전 버전 파일 변환 (행×열 → 캐비닛 목록)', () => {
   });
 });
 
-describe('한 라인 최대 W', () => {
-  it('기본(16A): 16A ≈ 3,344W', () => {
-    const a = analyze(defaultProject());
-    expect(a.circuits.limitBy).not.toBe('lineW');
-    expect(a.circuits.circuitLimitW).toBeCloseTo(16 * 220 * 0.95, 6);
-  });
-  it('차단기·케이블 넉넉하면 3700W 기준 → 15개, 0이면 사용 안 함', () => {
+describe('한 라인 최대 W / 계산 기준 묶음', () => {
+  it('기본 = 회사 기준: 3,700W 적용 → 200W 캐비닛 18개', () => {
     const p = defaultProject();
-    p.power = { ...p.power, breakerA: 32, chainLimitA: 25, lineLimitW: 3700 };
-    expect(analyze(p).circuits.limitBy).toBe('lineW');
-    expect(analyze(p).circuits.cabinetsPerCircuit).toBe(15);
-    p.power.lineLimitW = 0;
-    expect(analyze(p).circuits.limitBy).toBe('cable');
+    const a = analyze(p);
+    expect(detectPowerPreset(p)).toBe('company');
+    expect(a.circuits.limitBy).toBe('lineW');
+    expect(a.circuits.circuitLimitW).toBeCloseTo(3700, 6);
+    expect(a.circuits.cabinetsPerCircuit).toBe(18);
+  });
+  it('보수적: 효율 85% (235.3W), 20A×80% = 16A ≈ 3,344W → 14개', () => {
+    const p = defaultProject();
+    Object.assign(p, applyPowerPreset(p, 'conservative'));
+    const a = analyze(p);
+    expect(detectPowerPreset(p)).toBe('conservative');
+    expect(a.power.cabinetW).toBeCloseTo(200 / 0.85, 6);
+    expect(a.circuits.circuitLimitW).toBeCloseTo(16 * 220 * 0.95, 6);
+    expect(a.circuits.cabinetsPerCircuit).toBe(14);
+  });
+  it('값을 직접 바꾸면 기준 묶음 아님, 0이면 한 라인 W 사용 안 함', () => {
+    const p = defaultProject();
+    p.power = { ...p.power, lineLimitW: 0 };
+    expect(detectPowerPreset(p)).toBeNull();
+    expect(analyze(p).circuits.limitBy).not.toBe('lineW');
   });
 });
