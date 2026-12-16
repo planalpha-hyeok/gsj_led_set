@@ -1,7 +1,7 @@
 import type { Cell, Issue, Phase, Project } from '../types';
-import { checkGroups, inBounds } from './wiringCheck';
-import { gridLayout } from './gridLayout';
-import { cellPowerW } from './powerCalc';
+import { checkGroups, existing } from './wiringCheck';
+import { buildLayout } from './layout';
+import { cabinetPowerW } from './powerCalc';
 
 export interface PowerCircuit {
   index: number;
@@ -43,7 +43,8 @@ export const limitByLabel: Record<LimitBy, string> = {
  * - 케이블·커넥터 허용 전류 (A)
  * - 한 라인 최대 전력 (W) → 전류로 환산: W ÷ (상전압 × 역률)
  */
-export function buildCircuits(p: Project, cabinetW: number, cabinetA: number): CircuitResult {
+export function buildCircuits(p: Project, cabinetA: number): CircuitResult {
+  const layout = buildLayout(p);
   const pw = p.power;
   const issues: Issue[] = [];
   const vpf = pw.phaseVoltage * (pw.powerFactor > 0 ? pw.powerFactor : 1);
@@ -58,7 +59,6 @@ export function buildCircuits(p: Project, cabinetW: number, cabinetA: number): C
   const limitBy = strict.by;
   const cabinetsPerCircuit = cabinetA > 0 ? Math.floor(circuitLimitA / cabinetA) : 0;
   const three = pw.system === 'three';
-  const grid = gridLayout(p);
 
   if (cabinetsPerCircuit < 1) {
     issues.push({ severity: 'error', message: `캐비닛 1개 전류(${cabinetA.toFixed(2)}A)가 회로 허용 전류(${circuitLimitA.toFixed(1)}A)보다 큽니다` });
@@ -68,9 +68,9 @@ export function buildCircuits(p: Project, cabinetW: number, cabinetA: number): C
   }
 
   const circuits: PowerCircuit[] = p.powerRuns.map((r, index) => {
-    const cells = r.cells.filter((c) => inBounds(p, c));
-    const watts = cells.reduce((s, c) => s + cellPowerW(p, grid, c, cabinetW), 0);
-    const currentA = cabinetW > 0 ? watts * (cabinetA / cabinetW) : 0;
+    const cells = existing(layout, r.cells);
+    const watts = cells.reduce((s, c) => s + cabinetPowerW(layout, c), 0);
+    const currentA = vpf > 0 ? watts / vpf : 0;
     const label = `C${index + 1}`;
     if (circuitLimitA > 0 && currentA > circuitLimitA) {
       issues.push({ severity: 'error', message: `${label}: 회로 과부하 ${Math.round(watts).toLocaleString()}W · ${currentA.toFixed(1)}A / 한도 ${Math.round(circuitLimitW).toLocaleString()}W · ${circuitLimitA.toFixed(1)}A (${limitByLabel[limitBy]} 기준, 최대 캐비닛 ${cabinetsPerCircuit}개)` });
@@ -83,7 +83,7 @@ export function buildCircuits(p: Project, cabinetW: number, cabinetA: number): C
     };
   });
 
-  const check = checkGroups(p, circuits.map((c) => ({ name: c.label, cells: c.cells })), '전원');
+  const check = checkGroups(layout, circuits.map((c) => ({ name: c.label, cells: c.cells })), '전원');
   issues.push(...check.issues);
 
   return { circuitLimitA, circuitLimitW, limitBy, cabinetsPerCircuit, circuits, unassigned: check.unassigned, issues };

@@ -113,14 +113,24 @@ export interface PowerRun {
 
 export type BitDepth = 8 | 10 | 12;
 
+/** 화면에 놓인 캐비닛 1개 (위치는 mm, 왼쪽 위 기준) */
+export interface CabinetInstance {
+  id: string;
+  /** cabinetTypes의 id */
+  typeId: string;
+  x: number;
+  y: number;
+}
+
 export interface Project {
-  version: 2;
+  version: 3;
   id: string;
   name: string;
   updatedAt: number;
-  cabinet: CabinetSpec;
-  cols: number;
-  rows: number;
+  /** 캐비닛 종류 (크기·해상도·전력이 각각 다를 수 있음) */
+  cabinetTypes: CabinetSpec[];
+  /** 화면에 배치된 캐비닛. 빈칸 허용, 겹침은 오류 */
+  cabinets: CabinetInstance[];
   controllerId: string;
   receivingCardId: string;
   bitDepth: BitDepth;
@@ -128,20 +138,12 @@ export interface Project {
   power: PowerSettings;
   dataRuns: DataRun[];
   powerRuns: PowerRun[];
-  /**
-   * 열별 폭·행별 높이 변경 (모듈 장수, 키 = 열/행 번호 0부터)
-   * 모듈 조합 캐비닛일 때만 적용. 없는 열/행은 기본 캐비닛 크기
-   */
-  colModules: Record<string, number>;
-  rowModules: Record<string, number>;
   customControllers: ControllerSpec[];
   customCards: ReceivingCardSpec[];
 }
 
-export interface Cell {
-  c: number;
-  r: number;
-}
+/** 배선·커서에서 가리키는 캐비닛 = 캐비닛 id */
+export type Cell = string;
 
 export type Severity = 'error' | 'warning' | 'info';
 

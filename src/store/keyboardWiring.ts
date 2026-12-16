@@ -12,6 +12,7 @@ import { appendCell, findOwner, mapRun, removeLast, truncateAfter } from './wiri
  *  - 배선의 중간 캐비닛: 그 캐비닛부터 끝까지 삭제
  * 방향키: 커서 이동. 배선 중이면 이동하면서 연결, 바로 전 캐비닛으로 돌아가면 마지막 연결 취소
  * Shift+방향키: 같은 동작을 더 갈 수 없을 때까지 반복
+ * 방향키 대상은 배치에 따라 정해짐 (붙어 있는 캐비닛 우선, 없으면 그 방향의 가장 가까운 캐비닛)
  * Backspace: 마지막 캐비닛 1개 연결 취소
  */
 interface Run {
@@ -20,7 +21,8 @@ interface Run {
 }
 
 export interface KbState {
-  cursor: Cell;
+  /** 커서가 있는 캐비닛 id (캐비닛이 없으면 null) */
+  cursor: Cell | null;
   drawing: boolean;
   activeId?: string;
 }
@@ -30,12 +32,15 @@ export interface KbResult<T extends Run> {
   state: KbState;
 }
 
-const same = (a: Cell | undefined, b: Cell) => !!a && a.c === b.c && a.r === b.r;
+/** 방향키 이동 대상 찾기 (화면 배치에 따라 다름) */
+export type NeighborFn = (from: Cell, dx: number, dy: number) => Cell | null;
 
 export function pressSpace<T extends Run>(runs: T[], s: KbState, makeRun: (runs: T[]) => T): KbResult<T> {
   if (s.drawing) return { runs, state: { ...s, drawing: false } };
+  if (s.cursor === null) return { runs, state: s };
+  const cursor = s.cursor;
 
-  const owner = findOwner(runs, s.cursor);
+  const owner = findOwner(runs, cursor);
   if (owner) {
     const { run, pos } = owner;
     const last = run.cells.length - 1;
@@ -54,24 +59,25 @@ export function pressSpace<T extends Run>(runs: T[], s: KbState, makeRun: (runs:
     active = makeRun(runs);
     next = [...runs, active];
   }
-  return { runs: appendCell(next, active.id, s.cursor), state: { ...s, activeId: active.id, drawing: true } };
+  return { runs: appendCell(next, active.id, cursor), state: { ...s, activeId: active.id, drawing: true } };
 }
 
 export function pressArrow<T extends Run>(
-  runs: T[], s: KbState, dc: number, dr: number, toEdge: boolean, cols: number, rows: number,
+  runs: T[], s: KbState, dx: number, dy: number, toEdge: boolean, neighbor: NeighborFn,
 ): KbResult<T> {
   let cur = runs;
   let state = s;
-  for (;;) {
-    const target = { c: state.cursor.c + dc, r: state.cursor.r + dr };
-    if (target.c < 0 || target.r < 0 || target.c >= cols || target.r >= rows) break;
+  for (let guard = 0; guard < 10000; guard++) {
+    if (state.cursor === null) break;
+    const target = neighbor(state.cursor, dx, dy);
+    if (target === null) break;
 
     if (!state.drawing) {
       state = { ...state, cursor: target };
     } else {
       const run = cur.find((r) => r.id === state.activeId);
       if (!run) break;
-      if (same(run.cells[run.cells.length - 2], target)) {
+      if (run.cells[run.cells.length - 2] === target) {
         cur = removeLast(cur, run.id);
       } else if (!findOwner(cur, target)) {
         cur = appendCell(cur, run.id, target);
