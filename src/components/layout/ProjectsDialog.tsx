@@ -4,6 +4,14 @@ import { deleteProject, listProjects, normalizeProject } from '../../store/persi
 import { useProject } from '../../store/ProjectContext';
 import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
+import type { Project } from '../../types';
+
+/** 목록 표시용 요약 (이전 버전 저장분도 변환해서 표시) */
+function summary(raw: Project): string {
+  const q = normalizeProject(raw);
+  const types = q.cabinetTypes.length;
+  return `캐비닛 ${q.cabinets.length}개 · ${types > 1 ? `${types}종` : q.cabinetTypes[0]?.name ?? ''}`;
+}
 
 /** 브라우저에 저장된 프로젝트 목록 */
 export function ProjectsDialog({ onClose }: { onClose: () => void }) {
@@ -39,7 +47,7 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
           <li key={p.id} className={p.id === project.id ? 'current' : ''}>
             <button type="button" className="project-open" onClick={() => open(p.id)}>
               <strong>{p.name}</strong>
-              <span className="mono">{p.cols}×{p.rows} · {p.cabinet.name} · {new Date(p.updatedAt).toLocaleString('ko-KR')}</span>
+              <span className="mono">{summary(p)} · {new Date(p.updatedAt).toLocaleString('ko-KR')}</span>
             </button>
             {p.id === project.id
               ? <span className="tag">열려 있음</span>

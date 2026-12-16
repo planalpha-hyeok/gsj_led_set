@@ -1,11 +1,11 @@
 import { useState } from 'react';
+import { buildLayout } from '../../core/layout';
 import { nextFreePort } from '../../core/dataMapping';
 import { PHASES, suggestPhase } from '../../core/threePhase';
 import { newDataRun, newPowerRun } from '../../store/defaults';
 import { useProject } from '../../store/ProjectContext';
 import { mapRun } from '../../store/wiringOps';
 import type { Cell, Phase } from '../../types';
-import { cellName } from '../diagram/geometry';
 import { phaseColorFor, phaseName, portColor } from '../diagram/palette';
 import { useTheme } from '../../store/theme';
 import { Icon } from '../ui/Icon';
@@ -17,12 +17,13 @@ interface Props {
   setActiveId: (id: string) => void;
   /** 키보드 배선 상태 */
   drawing: boolean;
-  cursor: Cell;
+  cursor: Cell | null;
 }
 
 /** 배선 편집 도구 막대: 포트/회로 목록, 선택, 추가·삭제, 포트 번호·상 변경 */
 export function WiringBar({ kind, activeId, setActiveId, drawing, cursor }: Props) {
   const { project: p, analysis: a, updateDataRuns, updatePowerRuns } = useProject();
+  const cursorLabel = (cursor && buildLayout(p).byId.get(cursor)?.label) || '-';
   const { theme } = useTheme();
   const [help, setHelp] = useState(false);
   const three = p.power.system === 'three';
@@ -117,7 +118,7 @@ export function WiringBar({ kind, activeId, setActiveId, drawing, cursor }: Prop
           </>
         )}
         <span className={`kb-state ${drawing ? 'drawing' : ''}`} title="키보드 커서">
-          {drawing ? `배선 중 ${items.find((x) => x.id === activeId)?.label ?? ''}` : cellName(cursor)}
+          {drawing ? `배선 중 ${items.find((x) => x.id === activeId)?.label ?? ''}` : cursorLabel}
         </span>
         <button type="button" className={`icon-btn ${help ? 'on' : ''}`} onClick={() => setHelp(!help)}
           aria-expanded={help} title="조작 방법">

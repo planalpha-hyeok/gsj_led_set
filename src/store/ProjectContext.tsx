@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
 import { analyze, type Analysis } from '../core/analyze';
-import type { CabinetSpec, DataRun, PowerRun, PowerSettings, Project } from '../types';
+import type { CabinetInstance, CabinetSpec, DataRun, PowerRun, PowerSettings, Project } from '../types';
 import { loadInitialProject, saveProject } from './persistence';
 import { pruneRuns } from './wiringOps';
 
@@ -62,7 +62,13 @@ interface ProjectStore {
   redo: () => void;
   setProject: (p: Project) => void;
   update: (patch: Partial<Project>, key?: string) => void;
-  updateCabinet: (patch: Partial<CabinetSpec>) => void;
+  /** 캐비닛 종류 수정 (id는 유지) */
+  updateCabinetType: (id: string, patch: Partial<CabinetSpec>) => void;
+  addCabinetType: (t: CabinetSpec) => void;
+  /** 종류 삭제: 그 종류로 놓인 캐비닛도 삭제 */
+  removeCabinetType: (id: string) => void;
+  /** 배치 변경 (없어진 캐비닛은 배선에서도 제거). key가 같은 연속 변경은 실행 취소 한 단계 */
+  updateCabinets: (fn: (cabs: CabinetInstance[]) => CabinetInstance[], key?: string) => void;
   updatePower: (patch: Partial<PowerSettings>) => void;
   updateDataRuns: (fn: (runs: DataRun[]) => DataRun[], key?: string) => void;
   updatePowerRuns: (fn: (runs: PowerRun[]) => PowerRun[], key?: string) => void;
@@ -108,15 +114,19 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     undo: () => dispatch({ type: 'undo' }),
     redo: () => dispatch({ type: 'redo' }),
     setProject: (p) => dispatch({ type: 'load', project: p }),
-    update: (patch, key) => apply((p) => {
-      const next = { ...p, ...patch };
-      if (patch.cols !== undefined || patch.rows !== undefined) {
-        next.dataRuns = pruneRuns(next.dataRuns, next.cols, next.rows);
-        next.powerRuns = pruneRuns(next.powerRuns, next.cols, next.rows);
-      }
-      return next;
+    update: (patch, key) => apply((p) => ({ ...p, ...patch }), key),
+    updateCabinetType: (id, patch) => apply((p) => ({
+      ...p, cabinetTypes: p.cabinetTypes.map((t) => (t.id === id ? { ...t, ...patch, id } : t)),
+    })),
+    addCabinetType: (t) => apply((p) => ({ ...p, cabinetTypes: [...p.cabinetTypes, t] })),
+    removeCabinetType: (id) => apply((p) => {
+      if (p.cabinetTypes.length <= 1) return p;
+      return withCabinets({ ...p, cabinetTypes: p.cabinetTypes.filter((t) => t.id !== id) }, p.cabinets.filter((c) => c.typeId !== id));
+    }),
+    updateCabinets: (fn, key) => apply((p) => {
+      const cabs = fn(p.cabinets);
+      return cabs === p.cabinets ? p : withCabinets(p, cabs);
     }, key),
-    updateCabinet: (patch) => apply((p) => ({ ...p, cabinet: { ...p.cabinet, ...patch } })),
     updatePower: (patch) => apply((p) => ({ ...p, power: { ...p.power, ...patch } })),
     updateDataRuns: (fn, key) => apply((p) => {
       const runs = fn(p.dataRuns);
@@ -129,6 +139,12 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }), [project, analysis, state.past.length, state.future.length, apply]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
+}
+
+/** 배치를 바꾸고, 없어진 캐비닛은 배선에서 제거 */
+function withCabinets(p: Project, cabinets: CabinetInstance[]): Project {
+  const valid = new Set(cabinets.map((c) => c.id));
+  return { ...p, cabinets, dataRuns: pruneRuns(p.dataRuns, valid), powerRuns: pruneRuns(p.powerRuns, valid) };
 }
 
 export function useProject(): ProjectStore {

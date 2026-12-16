@@ -1,57 +1,65 @@
 import type { Analysis } from '../../core/analyze';
+import { cabinetTypeCounts } from '../../core/layout';
 import type { Project } from '../../types';
 import { DiagramBase } from '../diagram/DiagramBase';
-import { gridLayout } from '../../core/gridLayout';
-import { cellName, cellRect, computeGeometry } from '../diagram/geometry';
-import { MONO_STACK, themeColors, type DiagramTheme } from '../diagram/palette';
+import { cellRect, computeGeometry } from '../diagram/geometry';
+import { MONO_STACK, portColor, themeColors, type DiagramTheme } from '../diagram/palette';
 
 interface Props {
   project: Project;
   analysis: Analysis;
   theme: DiagramTheme;
+  /** 편집 중 선택된 캐비닛 (화면 편집 시에만) */
+  selected?: Set<string>;
+  /** 겹친 캐비닛 표시 (화면 편집 시에만) */
+  overlapping?: Set<string>;
 }
 
-/** 화면 배치도: 캐비닛 위치와 시작 픽셀 좌표 */
-export function ScreenDiagram({ project: p, analysis: a, theme }: Props) {
+/** 화면 배치도: 캐비닛 위치·크기·이름(행-열)·픽셀 시작 좌표. 종류가 여러 개면 종류별 색 */
+export function ScreenDiagram({ project: p, analysis: a, theme, selected, overlapping }: Props) {
   const t = themeColors[theme];
   const g = computeGeometry(p);
-  const lay = gridLayout(p);
   const s = a.screen;
+  const types = cabinetTypeCounts(g.layout);
+  const multi = types.length > 1;
+  const typeColor = (id: string) => portColor(Math.max(0, types.findIndex((x) => x.type.id === id)), theme);
+
   return (
     <DiagramBase
       project={p}
       geom={g}
       theme={theme}
       title="화면 배치"
-      subtitle={`${p.cabinet.name} · ${p.cols} × ${p.rows} = ${s.cabinetCount}개 · ${s.widthPx} × ${s.heightPx} px (${s.aspect})`}
+      subtitle={`캐비닛 ${s.cabinetCount}개${multi ? ` (${types.length}종)` : ` · ${types[0]?.type.name ?? ''}`} · ${s.widthPx} × ${s.heightPx} px (${s.aspect})`}
     >
-      <rect x={g.padL - 4} y={g.padT - 4} width={g.gridW + 8} height={g.gridH + 8} rx={8} fill="none"
-        stroke={t.accent} strokeOpacity={0.35} strokeWidth={2} />
-      {Array.from({ length: p.rows }, (_, r) =>
-        Array.from({ length: p.cols }, (_, c) => {
-          const o = cellRect(g, { c, r });
-          const changed = lay.cols[c].changed || lay.rows[r].changed;
-          const x0 = lay.colStartPx[c];
-          const y0 = lay.rowStartPx[r];
-          const f = Math.min(g.font, o.w * 0.17, o.h * 0.17);
-          return (
-            <g key={`${c}-${r}`}>
-              <rect x={o.x + 2} y={o.y + 2} width={o.w - 4} height={o.h - 4} rx={4}
-                fill={changed ? t.accent : t.cell} fillOpacity={changed ? 0.1 : 1}
-                stroke={changed ? t.accent : t.cellStroke} strokeOpacity={changed ? 0.6 : 1} strokeWidth={1.5}>
-                <title>{`${cellName({ c, r })} · ${lay.cols[c].mm}×${lay.rows[r].mm}mm · ${lay.cols[c].px}×${lay.rows[r].px}px · X ${x0}, Y ${y0}`}</title>
-              </rect>
-              <text x={o.x + o.w / 2} y={o.y + o.h / 2 - f * 0.5} fill={t.text} fontSize={f}
-                textAnchor="middle" fontWeight={700} fontFamily={MONO_STACK}>{cellName({ c, r })}</text>
-              <text x={o.x + o.w / 2} y={o.y + o.h / 2 + f * 0.6} fill={t.textMuted} fontSize={f * 0.66}
-                textAnchor="middle" fontFamily={MONO_STACK}>{`${x0},${y0}`}</text>
-              {changed && (
-                <text x={o.x + o.w / 2} y={o.y + o.h / 2 + f * 1.4} fill={t.accent} fontSize={f * 0.62}
-                  textAnchor="middle" fontFamily={MONO_STACK} fontWeight={700}>{`${lay.cols[c].mm}×${lay.rows[r].mm}`}</text>
-              )}
-            </g>
-          );
-        }),
+      {g.layout.items.map((it) => {
+        const o = cellRect(g, it.id);
+        const sel = selected?.has(it.id);
+        const bad = overlapping?.has(it.id);
+        const color = bad ? '#e5484d' : sel ? t.accent : multi ? typeColor(it.type.id) : t.cellStroke;
+        const f = Math.min(g.font, o.w * 0.16, o.h * 0.2);
+        return (
+          <g key={it.id}>
+            <rect data-id={it.id} x={o.x + 1.5} y={o.y + 1.5} width={Math.max(1, o.w - 3)} height={Math.max(1, o.h - 3)} rx={4}
+              fill={sel ? t.accent : multi ? color : t.cell} fillOpacity={sel ? 0.18 : multi ? 0.12 : 1}
+              stroke={color} strokeWidth={sel || bad ? 3 : 1.5}>
+              <title>{`${it.label} · ${it.type.name} · ${it.w}×${it.h}mm · ${it.pxW}×${it.pxH}px · 시작 X ${it.pxX}, Y ${it.pxY}`}</title>
+            </rect>
+            <text x={o.x + o.w / 2} y={o.y + o.h / 2 - f * 0.45} fill={t.text} fontSize={f}
+              textAnchor="middle" fontWeight={700} fontFamily={MONO_STACK}>{it.label}</text>
+            <text x={o.x + o.w / 2} y={o.y + o.h / 2 + f * 0.6} fill={t.textMuted} fontSize={f * 0.62}
+              textAnchor="middle" fontFamily={MONO_STACK}>{`${it.pxX},${it.pxY}`}</text>
+            {multi && (
+              <text x={o.x + o.w / 2} y={o.y + o.h / 2 + f * 1.35} fill={color} fontSize={f * 0.58}
+                textAnchor="middle" fontFamily={MONO_STACK} fontWeight={700}>{`${it.w}×${it.h}`}</text>
+            )}
+          </g>
+        );
+      })}
+      {g.layout.items.length === 0 && (
+        <text x={g.width / 2} y={g.padT + g.cellH / 2} fill={t.textMuted} fontSize={14} textAnchor="middle">
+          캐비닛이 없습니다. "캐비닛 추가" 또는 "채우기"로 배치하세요.
+        </text>
       )}
     </DiagramBase>
   );

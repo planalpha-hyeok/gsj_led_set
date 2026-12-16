@@ -1,4 +1,5 @@
 import { cabinetFromModules } from '../core/cabinetBuild';
+import { fillGrid } from '../core/layout';
 import { findModule } from '../data/modules';
 import type { CabinetSpec, DataRun, Phase, PowerRun, Project } from '../types';
 
@@ -17,7 +18,7 @@ export function newPowerRun(phase: Phase): PowerRun {
 /** 캐비닛 기본값: 320×160 P1.86 모듈 2×3 (640×480), SMPS 200W × 1개 */
 export function defaultCabinet(): CabinetSpec {
   const base: CabinetSpec = {
-    id: '', name: '', widthPx: 0, heightPx: 0, widthMm: 0, heightMm: 0,
+    id: newId('t'), name: '', widthPx: 0, heightPx: 0, widthMm: 0, heightMm: 0,
     smpsW: 200, smpsCount: 1, smpsEfficiency: 0.85,
     powerMode: 'smps', powerPerM2: 0, weightKg: 8,
   };
@@ -26,14 +27,14 @@ export function defaultCabinet(): CabinetSpec {
 
 /** 새 프로젝트 기본값: 640×480 P1.86 캐비닛 5×3, Colorlight X4m */
 export function defaultProject(): Project {
+  const type = defaultCabinet();
   return {
-    version: 2,
+    version: 3,
     id: newId(),
     name: '새 프로젝트',
     updatedAt: Date.now(),
-    cabinet: defaultCabinet(),
-    cols: 5,
-    rows: 3,
+    cabinetTypes: [type],
+    cabinets: fillGrid(type, 5, 3, 0, 0, () => newId('k')),
     controllerId: 'cl-x4m',
     receivingCardId: 'cl-k5plus',
     bitDepth: 8,
@@ -48,8 +49,6 @@ export function defaultProject(): Project {
       chainLimitA: 16,
       lineLimitW: 3700,
     },
-    colModules: {},
-    rowModules: {},
     dataRuns: [newDataRun(0, 1)],
     powerRuns: [newPowerRun('L1')],
     customControllers: [],

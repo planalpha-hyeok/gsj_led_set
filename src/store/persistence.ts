@@ -1,5 +1,6 @@
 import type { Project } from '../types';
 import { defaultProject } from './defaults';
+import { migrateCabinetSpec, migrateToV3 } from './migrate';
 
 /**
  * 브라우저 내부 저장 (localStorage)
@@ -58,52 +59,38 @@ export function loadInitialProject(): Project {
 }
 
 /**
- * 불러온 데이터에 빠진 항목이 있으면 기본값으로 채움 (이전 버전 파일 호환)
- * 버전 1(자동 경로) 파일은 배선 정보가 없으므로 빈 포트/회로 1개로 시작
+ * 불러온 데이터를 현재 버전(3)으로 맞춤
+ * - 이전 버전(행 × 열 격자)은 캐비닛 목록으로 변환 (migrate.ts)
+ * - 빠진 항목은 기본값으로 채움
  */
-export function normalizeProject(raw: Partial<Project>): Project {
+export function normalizeProject(input: Partial<Project> | Record<string, unknown>): Project {
   const d = defaultProject();
+  const raw = migrateToV3(input as Record<string, unknown>) as Partial<Project>;
   const power = { ...d.power, ...raw.power };
   delete (power as { route?: unknown }).route;
   delete (power as { basis?: unknown }).basis;
-  const cabinet = migrateCabinet({ ...d.cabinet, ...raw.cabinet });
-  // 모듈 조합 정보가 없는 이전 캐비닛은 "직접 입력"으로 (기본값의 모듈 정보가 섞이지 않게)
-  if (raw.cabinet && !raw.cabinet.moduleId) {
-    delete cabinet.moduleId;
-    delete cabinet.moduleCols;
-    delete cabinet.moduleRows;
-  }
+
+  const types = Array.isArray(raw.cabinetTypes) && raw.cabinetTypes.length
+    ? raw.cabinetTypes.map((t, i) => migrateCabinetSpec(t as unknown as Record<string, unknown>, t.id || `t-${i}`))
+    : d.cabinetTypes;
+  const typeIds = new Set(types.map((t) => t.id));
+  const cabinets = (Array.isArray(raw.cabinets) ? raw.cabinets : d.cabinets)
+    .filter((c) => c && typeIds.has(c.typeId) && Number.isFinite(c.x) && Number.isFinite(c.y));
+  const ids = new Set(cabinets.map((c) => c.id));
+  const clean = <T extends { cells: unknown[] }>(runs: T[]): T[] =>
+    runs.map((r) => ({ ...r, cells: (r.cells ?? []).filter((c): c is string => typeof c === 'string' && ids.has(c)) }));
+
   const p: Project = {
     ...d,
     ...raw,
-    cabinet,
+    cabinetTypes: types,
+    cabinets,
     power,
-    colModules: raw.colModules && typeof raw.colModules === 'object' ? raw.colModules : {},
-    rowModules: raw.rowModules && typeof raw.rowModules === 'object' ? raw.rowModules : {},
-    dataRuns: Array.isArray(raw.dataRuns) ? raw.dataRuns : d.dataRuns,
-    powerRuns: Array.isArray(raw.powerRuns) ? raw.powerRuns : d.powerRuns,
+    dataRuns: clean(Array.isArray(raw.dataRuns) ? raw.dataRuns : d.dataRuns),
+    powerRuns: clean(Array.isArray(raw.powerRuns) ? raw.powerRuns : d.powerRuns),
     customControllers: raw.customControllers ?? [],
     customCards: raw.customCards ?? [],
-    version: 2,
+    version: 3,
   };
-  delete (p as { mapping?: unknown }).mapping;
   return p;
-}
-
-/**
- * 이전 버전 캐비닛(최대/평균 전력 W 입력)을 SMPS 방식으로 변환
- * 계산 결과가 바뀌지 않도록 SMPS = 이전 최대 전력 × 1개, 효율 100%로 옮긴다.
- */
-function migrateCabinet(cab: Project['cabinet'] & { powerMaxW?: number; powerAvgW?: number }): Project['cabinet'] {
-  const out = { ...cab };
-  if (typeof cab.powerMaxW === 'number') {
-    out.smpsW = cab.powerMaxW;
-    out.smpsCount = 1;
-    out.smpsEfficiency = 1;
-  }
-  if (out.powerMode !== 'area') out.powerMode = 'smps';
-  if (typeof out.powerPerM2 !== 'number') out.powerPerM2 = 0;
-  delete (out as { powerMaxW?: number }).powerMaxW;
-  delete (out as { powerAvgW?: number }).powerAvgW;
-  return out;
 }

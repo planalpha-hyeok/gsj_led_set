@@ -1,7 +1,8 @@
 import type { Project } from '../types';
 import type { Analysis } from './analyze';
 import { limitByLabel } from './powerCircuit';
-import { cabinetSizeCounts, gridLayout } from './gridLayout';
+import { buildLayout, cabinetTypeCounts } from './layout';
+import { typePowerW } from './powerCalc';
 
 export interface ReportRow {
   label: string;
@@ -29,8 +30,9 @@ export function buildReport(p: Project, a: Analysis): Report {
   const units = a.data?.units.length ?? 0;
   const circuits = a.circuits.circuits;
 
+  const types = cabinetTypeCounts(buildLayout(p));
   const summary: ReportRow[] = [
-    { label: '캐비닛', value: `${p.cabinet.name} · ${p.cols} × ${p.rows} = ${n(s.cabinetCount)}개` },
+    { label: '캐비닛', value: `${n(s.cabinetCount)}개 (${types.length}종)`, note: types.map((x) => `${x.type.name} ×${x.count}`).join(', ') },
     { label: '해상도', value: `${n(s.widthPx)} × ${n(s.heightPx)} px (${s.aspect})`, note: `${n(s.totalPixels)} px` },
     { label: '크기', value: `${(s.widthMm / 1000).toFixed(3)} × ${(s.heightMm / 1000).toFixed(3)} m`, note: `${s.areaM2.toFixed(2)} m²` },
     { label: '피치', value: `${s.pitchMm.toFixed(2)} mm` },
@@ -40,26 +42,26 @@ export function buildReport(p: Project, a: Analysis): Report {
   ];
 
   const power: ReportRow[] = [
-    p.cabinet.powerMode === 'area'
-      ? { label: '전력 기준', value: `${p.cabinet.powerPerM2} W/㎡`, note: '사양서 소비전력 × 캐비닛 면적' }
-      : { label: 'SMPS 구성', value: `${p.cabinet.smpsW}W × ${p.cabinet.smpsCount}개 / 캐비닛`, note: `효율 ${Math.round(p.cabinet.smpsEfficiency * 100)}%` },
-    { label: '캐비닛 입력 전력', value: `${pw.cabinetW.toFixed(1)} W`,
-      note: p.cabinet.powerMode === 'area' ? `${p.cabinet.powerPerM2} × ${((p.cabinet.widthMm * p.cabinet.heightMm) / 1e6).toFixed(4)}㎡` : `${pw.cabinetSmpsW}W ÷ ${p.cabinet.smpsEfficiency}` },
+    ...types.map(({ type: t }) => ({
+      label: `${t.widthMm}×${t.heightMm} 1개`,
+      value: `${typePowerW(t).toFixed(1)} W`,
+      note: t.powerMode === 'area'
+        ? `${t.powerPerM2} W/㎡ × ${((t.widthMm * t.heightMm) / 1e6).toFixed(4)}㎡`
+        : `SMPS ${t.smpsW}W × ${t.smpsCount} ÷ 효율 ${Math.round(t.smpsEfficiency * 100)}%`,
+    })),
     { label: '최대 전력', value: `${(pw.totalW / 1000).toFixed(2)} kW`, note: `역률 ${p.power.powerFactor}` },
     { label: '피상전력', value: `${pw.totalKVA.toFixed(2)} kVA` },
     three
       ? { label: '상별 전류', value: a.phases.phases.map((x) => `${x.phase} ${x.currentA.toFixed(1)}A`).join(' / '), note: `불평형 ${a.phases.imbalancePct.toFixed(1)}%` }
       : { label: '총 전류', value: `${pw.singlePhaseA.toFixed(1)} A`, note: `${p.power.phaseVoltage}V 단상` },
     { label: '메인 차단기 (참고)', value: a.mainBreakerA ? `${a.mainBreakerA} A 이상` : '분전반 분할 필요', note: `사용률 ${Math.round(p.power.derate * 100)}% 기준` },
-    { label: '캐비닛 1개 전류', value: `${pw.cabinetA.toFixed(2)} A` },
     { label: '회로(한 라인) 허용', value: `${Math.round(a.circuits.circuitLimitW).toLocaleString()} W · ${a.circuits.circuitLimitA.toFixed(1)} A`,
       note: `${limitByLabel[a.circuits.limitBy]} 기준 (차단기 ${p.power.breakerA}A×${Math.round(p.power.derate * 100)}%, 케이블 ${p.power.chainLimitA}A${p.power.lineLimitW > 0 ? `, 한 라인 ${p.power.lineLimitW.toLocaleString()}W` : ''} 중 가장 엄격한 값)` },
   ];
 
-  // 크기가 섞인 경우 크기별 수량
-  const sizes = cabinetSizeCounts(gridLayout(p));
-  const sizeRows: ReportRow[] = sizes.length > 1
-    ? sizes.map((x) => ({ label: `  └ ${x.widthMm}×${x.heightMm}`, value: `${x.count} 개`, note: `${x.widthPx}×${x.heightPx}px` }))
+  // 종류가 여러 개면 종류별 수량
+  const sizeRows: ReportRow[] = types.length > 1
+    ? types.map((x) => ({ label: `  └ ${x.type.name}`, value: `${x.count} 개`, note: `${x.type.widthPx}×${x.type.heightPx}px` }))
     : [];
 
   const bom: ReportRow[] = [

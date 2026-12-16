@@ -1,7 +1,6 @@
-import { gridLayout } from '../../core/gridLayout';
 import type { ReactNode } from 'react';
 import type { Project } from '../../types';
-import { colName, type Geometry } from './geometry';
+import type { Geometry } from './geometry';
 import { FONT_STACK, MONO_STACK, themeColors, type DiagramTheme } from './palette';
 
 interface Props {
@@ -13,11 +12,11 @@ interface Props {
   children: ReactNode;
 }
 
-/** 모든 배선도 공통 틀: 배경, 제목, 행/열 눈금, 크기 표시 */
-export function DiagramBase({ project: p, geom: g, theme, title, subtitle, children }: Props) {
+/** 모든 배선도 공통 틀: 배경, 제목, 전체 범위 치수, 크기 표시 */
+export function DiagramBase({ geom: g, theme, title, subtitle, children }: Props) {
   const t = themeColors[theme];
   const rulerFont = Math.max(11, g.font * 0.8);
-  const lay = gridLayout(p);
+  const lay = g.layout;
   const totalW = lay.widthMm;
   const totalH = lay.heightMm;
 
@@ -34,20 +33,18 @@ export function DiagramBase({ project: p, geom: g, theme, title, subtitle, child
       <text x={g.width / 2} y={34} fill={t.title} fontSize={19} fontWeight={800} textAnchor="middle">{title}</text>
       {subtitle && <text x={g.width / 2} y={56} fill={t.textMuted} fontSize={12.5} textAnchor="middle">{subtitle}</text>}
 
-      {/* 열 이름 (A, B, C...) */}
-      {Array.from({ length: p.cols }, (_, c) => (
-        <text key={`c${c}`} x={g.colX[c] + g.colW[c] / 2} y={g.padT - 10} fill={lay.cols[c].changed ? t.accent : t.textMuted}
-          fontSize={rulerFont} textAnchor="middle" fontFamily={MONO_STACK} fontWeight={lay.cols[c].changed ? 700 : 400}>
-          {lay.cols[c].changed ? `${colName(c)} ${lay.cols[c].mm}` : colName(c)}
-        </text>
-      ))}
-      {/* 행 번호 (1, 2, 3...) */}
-      {Array.from({ length: p.rows }, (_, r) => (
-        <text key={`r${r}`} x={g.padL - 12} y={g.rowY[r] + g.rowH[r] / 2} fill={lay.rows[r].changed ? t.accent : t.textMuted}
-          fontSize={rulerFont} textAnchor="end" dominantBaseline="central" fontFamily={MONO_STACK} fontWeight={lay.rows[r].changed ? 700 : 400}>
-          {lay.rows[r].changed ? `${lay.rows[r].mm} ${r + 1}` : r + 1}
-        </text>
-      ))}
+      {/* 전체 범위 (빈칸 포함) 점선 테두리와 치수 */}
+      {g.layout.items.length > 0 && (
+        <g>
+          <rect x={g.padL - 3} y={g.padT - 3} width={g.gridW + 6} height={g.gridH + 6} rx={6}
+            fill="none" stroke={t.ruler} strokeOpacity={0.5} strokeDasharray="6 6" />
+          <text x={g.padL + g.gridW / 2} y={g.padT - 12} fill={t.textMuted} fontSize={rulerFont}
+            textAnchor="middle" fontFamily={MONO_STACK}>{`${Math.round(totalW)} mm`}</text>
+          <text x={g.padL - 12} y={g.padT + g.gridH / 2} fill={t.textMuted} fontSize={rulerFont}
+            textAnchor="middle" fontFamily={MONO_STACK}
+            transform={`rotate(-90 ${g.padL - 12} ${g.padT + g.gridH / 2})`}>{`${Math.round(totalH)} mm`}</text>
+        </g>
+      )}
 
       {children}
 

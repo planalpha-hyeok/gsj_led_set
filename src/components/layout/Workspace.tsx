@@ -6,7 +6,7 @@ import { ZoomPan } from '../diagram/ZoomPan';
 import { MappingDiagram } from '../mapping/MappingDiagram';
 import { PowerDiagram } from '../power/PowerDiagram';
 import { ReportView } from '../report/ReportView';
-import { ScreenDiagram } from '../screen/ScreenDiagram';
+import { LayoutEditor } from '../screen/LayoutEditor';
 import { Icon, type IconName } from '../ui/Icon';
 import { cellRect, computeGeometry } from '../diagram/geometry';
 import type { CellInteraction } from '../diagram/ZoomPan';
@@ -48,9 +48,9 @@ export function Workspace({ tab, onTab }: Props) {
   /** 마우스로 캐비닛을 누르면 키보드 커서도 그 위치로 */
   const withCursor = (editor: CellInteraction, kb: KeyboardWiring): CellInteraction => ({
     ...editor,
-    onDown: (cell) => {
-      kb.setCursor(cell);
-      return editor.onDown(cell);
+    onDown: (cell, pt, e) => {
+      if (cell !== null) kb.setCursor(cell);
+      return editor.onDown(cell, pt, e);
     },
   });
 
@@ -58,15 +58,13 @@ export function Workspace({ tab, onTab }: Props) {
     if (tab === 'report') return <ReportView />;
     const size = diagramSize(tab, p, a);
     const props = { project: p, analysis: a, theme };
-    const fitKey = `${tab}-${p.cols}-${p.rows}-${p.id}`;
-    if (tab === 'screen') {
-      return <ZoomPan width={size.width} height={size.height} fitKey={fitKey}><ScreenDiagram {...props} /></ZoomPan>;
-    }
+    const fitKey = `${tab}-${p.id}-${p.cabinets.length}-${p.cabinetTypes.length}`;
+    if (tab === 'screen') return <LayoutEditor />;
     const isData = tab === 'mapping';
     const kb = isData ? dataKb : powerKb;
     const g = computeGeometry(p);
-    const co = cellRect(g, kb.cursor);
-    const focus = { x: co.x, y: co.y, w: co.w, h: co.h };
+    const co = kb.cursor ? cellRect(g, kb.cursor) : null;
+    const focus = co && co.w > 0 ? { x: co.x, y: co.y, w: co.w, h: co.h } : undefined;
     const activeIndex = isData
       ? p.dataRuns.findIndex((r) => r.id === dataActive)
       : p.powerRuns.findIndex((r) => r.id === powerActive);
@@ -78,8 +76,8 @@ export function Workspace({ tab, onTab }: Props) {
           <ZoomPan width={size.width} height={size.height} fitKey={fitKey} focus={focus}
             interaction={withCursor(isData ? dataEditor : powerEditor, kb)}>
             {isData
-              ? <MappingDiagram {...props} activeIndex={activeIndex >= 0 ? activeIndex : undefined} cursor={kb.cursor} drawing={kb.drawing} />
-              : <PowerDiagram {...props} activeIndex={activeIndex >= 0 ? activeIndex : undefined} cursor={kb.cursor} drawing={kb.drawing} />}
+              ? <MappingDiagram {...props} activeIndex={activeIndex >= 0 ? activeIndex : undefined} cursor={kb.cursor ?? undefined} drawing={kb.drawing} />
+              : <PowerDiagram {...props} activeIndex={activeIndex >= 0 ? activeIndex : undefined} cursor={kb.cursor ?? undefined} drawing={kb.drawing} />}
           </ZoomPan>
         </div>
       </div>

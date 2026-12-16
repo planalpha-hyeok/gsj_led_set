@@ -1,17 +1,15 @@
 import type { Cell } from '../types';
 
-/** 수동 배선 편집 (데이터 포트·전원 회로 공용 순수 함수) */
+/** 수동 배선 편집 (데이터 포트·전원 회로 공용 순수 함수). 캐비닛은 id 문자열 */
 interface Run {
   id: string;
   cells: Cell[];
 }
 
-const same = (a: Cell, b: Cell) => a.c === b.c && a.r === b.r;
-
 /** 캐비닛이 어느 배선에 들어 있는지 찾기 */
 export function findOwner<T extends Run>(runs: T[], cell: Cell): { run: T; pos: number } | null {
   for (const run of runs) {
-    const pos = run.cells.findIndex((c) => same(c, cell));
+    const pos = run.cells.indexOf(cell);
     if (pos >= 0) return { run, pos };
   }
   return null;
@@ -36,7 +34,13 @@ export function removeLast<T extends Run>(runs: T[], id: string): T[] {
   return mapRun(runs, id, (cells) => cells.slice(0, -1));
 }
 
-/** 화면 크기가 줄어들면 범위를 벗어난 캐비닛을 배선에서 제거 */
-export function pruneRuns<T extends Run>(runs: T[], cols: number, rows: number): T[] {
-  return runs.map((r) => ({ ...r, cells: r.cells.filter((c) => c.c < cols && c.r < rows) }));
+/** 화면에서 없어진 캐비닛을 배선에서 제거 (바뀐 것이 없으면 같은 배열 반환) */
+export function pruneRuns<T extends Run>(runs: T[], valid: Set<string>): T[] {
+  let changed = false;
+  const out = runs.map((r) => {
+    const cells = r.cells.filter((c) => valid.has(c));
+    if (cells.length !== r.cells.length) changed = true;
+    return cells.length === r.cells.length ? r : { ...r, cells };
+  });
+  return changed ? out : runs;
 }
