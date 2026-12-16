@@ -88,7 +88,11 @@ export function ZoomPan({ width, height, fitKey, interaction, focus, className, 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => fit());
+    // 끌기·이동 중에는 다시 맞추지 않음 (도구 막대 높이 변화 등으로 화면이 튀지 않게)
+    const ro = new ResizeObserver(() => {
+      if (painting.current || pan.current || pinch.current) return;
+      fit();
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [fit]);

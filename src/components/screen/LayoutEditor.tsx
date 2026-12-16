@@ -26,7 +26,7 @@ export function LayoutEditor() {
 
   const latest = useRef({ p, sel });
   latest.current = { p, sel };
-  const drag = useRef<{ start: Point; orig: Map<string, { x: number; y: number }>; key: string; k: number } | null>(null);
+  const drag = useRef<{ start: Point; orig: Map<string, { x: number; y: number }>; key: string; k: number; single: string | null; moved: boolean } | null>(null);
   const strokes = useRef(0);
 
   /** 선택한 캐비닛 이동 (mm). 자석 적용 여부 선택 */
@@ -65,16 +65,24 @@ export function LayoutEditor() {
       const orig = new Map<string, { x: number; y: number }>();
       latest.current.p.cabinets.forEach((c) => group.has(c.id) && orig.set(c.id, { x: c.x, y: c.y }));
       strokes.current += 1;
-      drag.current = { start: pt, orig, key: `layout-drag-${strokes.current}`, k: computeGeometry(latest.current.p).k };
+      // 여러 개 선택 중 하나를 눌렀다가 움직이지 않고 떼면 그 하나만 선택
+      const single = latest.current.sel.has(cell) && latest.current.sel.size > 1 ? cell : null;
+      drag.current = { start: pt, orig, key: `layout-drag-${strokes.current}`, k: computeGeometry(latest.current.p).k, single, moved: false };
       return true;
     },
     onMove: () => undefined,
     onDrag: (pt) => {
       const d = drag.current;
       if (!d || d.k <= 0) return;
-      moveSelected(d.orig, (pt.x - d.start.x) / d.k, (pt.y - d.start.y) / d.k, d.key, true);
+      const dx = (pt.x - d.start.x) / d.k;
+      const dy = (pt.y - d.start.y) / d.k;
+      if (!d.moved && Math.hypot(dx, dy) < 3) return;
+      d.moved = true;
+      moveSelected(d.orig, dx, dy, d.key, true);
     },
     onUp: () => {
+      const d = drag.current;
+      if (d && !d.moved && d.single) setSelected(new Set([d.single]));
       drag.current = null;
     },
   };
