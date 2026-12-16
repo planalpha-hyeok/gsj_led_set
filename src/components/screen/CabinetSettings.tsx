@@ -122,7 +122,7 @@ export function CabinetSettings({ typeId }: { typeId: string }) {
               onChange={(v) => updateCabinet({ smpsEfficiency: v / 100 })} />
             <Readout label="캐비닛 입력 전력" value={`${((cab.smpsW * cab.smpsCount) / (cab.smpsEfficiency || 1)).toFixed(1)} W`} />
           </div>
-          <p className="hint">입력 전력 = SMPS 정격 × 개수 ÷ 효율. 효율은 SMPS 사양서 값으로 입력하세요 (기본 85%는 임시값).</p>
+          <p className="hint">입력 전력 = SMPS 정격 × 개수 ÷ 효율. 기본 100%는 회사 기준(SMPS 정격 그대로). 전기 조건의 "보수적"을 누르면 85%로 바뀝니다.</p>
         </>
       ) : (
         <>
