@@ -21,6 +21,8 @@ export interface Panels {
   right: boolean;
   toggleLeft: () => void;
   toggleRight: () => void;
+  /** 설정 패널 열기 (새 프로젝트를 열었을 때) */
+  openLeft: () => void;
   closeAll: () => void;
 }
 
@@ -50,6 +52,10 @@ export function usePanels(): Panels {
     toggleRight: () => {
       setRight((v) => !v);
       if (!wide) setLeft(false);
+    },
+    openLeft: () => {
+      setLeft(true);
+      if (!wide) setRight(false);
     },
     closeAll: () => {
       setLeft(false);

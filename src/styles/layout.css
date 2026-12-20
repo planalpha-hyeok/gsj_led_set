@@ -185,6 +185,12 @@
   :root { --gap: 8px; }
   .topbar { height: 52px; padding: 0 6px; gap: 4px; }
   .brand { display: none; }
+  /* PNG·PDF를 밖에 두기 위해: 버튼 안 아이콘·구분선 숨김, 여백 축소 */
+  .topbar-actions { gap: 2px; }
+  .topbar-actions .divider { display: none; }
+  .topbar-actions .btn { padding-left: 8px; padding-right: 8px; }
+  .topbar-actions .btn > svg { display: none; }
+  .project-name { min-width: 48px; padding: 6px 6px; }
   .stage { margin: 8px; }
   .tabs { margin: 8px 8px 0; align-self: stretch; }
   .tab { flex: 1; justify-content: center; padding: 0 8px; }
