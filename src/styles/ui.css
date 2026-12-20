@@ -683,3 +683,5 @@ kbd {
 .dup-dir { font-size: 11px; font-weight: 800; margin-left: 1px; }
 .icon-btn:has(.dup-dir) { width: auto; padding: 0 6px; }
 .warn-pill { background: var(--err-soft); color: var(--err); }
+/* 아주 좁은 휴대폰(360px 미만): 다시 실행 버튼 숨김 (PNG·PDF를 한 줄에 유지) */
+@media (max-width: 359px) { .xxs-hide { display: none !important; } }

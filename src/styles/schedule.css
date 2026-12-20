@@ -1,0 +1,24 @@
+/* ── 일정에서 가져오기 ── */
+.sched-notice { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 10px; border-radius: var(--radius-s); background: var(--panel-2); color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.sched-keyform { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.sched-keyform .btn { align-self: flex-end; }
+.sched-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.sched-field input, .sched-field textarea {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-s);
+  background: var(--panel); color: var(--text); font: inherit; font-size: 13px; font-weight: 400;
+}
+.sched-field textarea { resize: vertical; font-family: var(--mono, monospace); font-size: 12px; line-height: 1.5; }
+.sched-field input:focus, .sched-field textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.sched-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 8px; font-size: 12px; color: var(--muted); }
+.sched-error { margin: 8px 0; padding: 10px; border-radius: var(--radius-s); background: var(--panel-2); color: var(--err, #d33); font-size: 12.5px; line-height: 1.5; }
+.sched-go { transform: rotate(-90deg); color: var(--muted); flex: none; }
+.sched-unlink { margin-top: 4px; color: var(--err, #d33); }
+.sched-plans { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sched-plans > li { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.sched-plans > li > span { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.sched-lines { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.sched-lines li { display: flex; align-items: flex-start; gap: 6px; overflow-wrap: anywhere; }
+.sched-lines li svg { flex: none; margin-top: 2px; }
+.sched-lines li.ok { color: var(--text-2); }
+.sched-lines li.ok svg { color: var(--accent); }
+.sched-lines li.todo { color: var(--warn, #c80); }

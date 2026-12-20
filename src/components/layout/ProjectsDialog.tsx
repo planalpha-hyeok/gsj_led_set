@@ -14,7 +14,7 @@ function summary(raw: Project): string {
 }
 
 /** 브라우저에 저장된 프로젝트 목록 */
-export function ProjectsDialog({ onClose }: { onClose: () => void }) {
+export function ProjectsDialog({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
   const { project, setProject } = useProject();
   const [list, setList] = useState(listProjects);
 
@@ -37,7 +37,7 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
         <button type="button" className="btn" onClick={() => { setProject({ ...project, id: newId(), name: `${project.name} 복사본`, updatedAt: Date.now() }); onClose(); }}>
           <Icon name="copy" size={14} /> 현재 프로젝트 복제
         </button>
-        <button type="button" className="btn primary" onClick={() => { setProject(defaultProject()); onClose(); }}>
+        <button type="button" className="btn primary" onClick={() => { setProject(defaultProject()); onNew(); onClose(); }}>
           <Icon name="plus" size={14} /> 새 프로젝트
         </button>
       </>}>

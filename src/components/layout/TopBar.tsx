@@ -7,6 +7,8 @@ import { useTheme } from '../../store/theme';
 import { InstallDialog } from './InstallDialog';
 import { Icon, type IconName } from '../ui/Icon';
 import { ProjectsDialog } from './ProjectsDialog';
+import { ScheduleDialog } from '../schedule/ScheduleDialog';
+import { readCalKeyFromHash } from '../../store/scheduleApi';
 import type { Panels } from './usePanels';
 import type { TabKind } from './Workspace';
 
@@ -61,6 +63,8 @@ export function TopBar({ tab, panels }: { tab: TabKind; panels: Panels }) {
   const { theme, setTheme } = useTheme();
   const [dialog, setDialog] = useState(false);
   const [installHelp, setInstallHelp] = useState(false);
+  /** 일정에서 가져오기 창 (notice: 연동 링크로 열렸을 때 안내) */
+  const [schedule, setSchedule] = useState<{ notice?: string } | null>(null);
   const install = useInstall();
   const [busy, setBusy] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -89,6 +93,17 @@ export function TopBar({ tab, panels }: { tab: TabKind; panels: Panels }) {
     if (fileRef.current) fileRef.current.value = '';
   };
 
+  // 일정 연동 링크(#calkey=이름~키)로 열리면 키를 저장하고 가져오기 창을 띄움
+  useEffect(() => {
+    const check = () => {
+      const name = readCalKeyFromHash();
+      if (name) setSchedule({ notice: `${name} 님 일정 연동을 저장했습니다.` });
+    };
+    check();
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, []);
+
   const toggleTheme = () => setTheme(theme === 'dark' ? 'light' : 'dark');
   const savePng = () => run('PNG 저장', () => exportPng(tab, project, analysis, theme));
   const savePdf = () => run('PDF 저장', () => exportPdf(project, analysis));
@@ -115,7 +130,7 @@ export function TopBar({ tab, panels }: { tab: TabKind; panels: Panels }) {
 
       <div className="topbar-actions">
         <button type="button" className="icon-btn" onClick={undo} disabled={!canUndo} title="실행 취소 (Ctrl+Z)"><Icon name="undo" size={17} /></button>
-        <button type="button" className="icon-btn" onClick={redo} disabled={!canRedo} title="다시 실행 (Ctrl+Y)"><Icon name="redo" size={17} /></button>
+        <button type="button" className="icon-btn xxs-hide" onClick={redo} disabled={!canRedo} title="다시 실행 (Ctrl+Y)"><Icon name="redo" size={17} /></button>
         <button type="button" className="icon-btn xs-hide" onClick={toggleTheme}
           title={theme === 'dark' ? '라이트 모드로' : '다크 모드로'} aria-label="화면 모드 전환">
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
@@ -131,7 +146,7 @@ export function TopBar({ tab, panels }: { tab: TabKind; panels: Panels }) {
           { icon: 'folder', label: '프로젝트', onClick: openProjects, narrowOnly: true },
           { icon: 'save', label: '파일 저장', onClick: saveFile, narrowOnly: true },
           { icon: 'upload', label: '파일 열기', onClick: openFile, narrowOnly: true },
-          { icon: 'download', label: 'PNG 저장', onClick: savePng, disabled: !!busy, xsOnly: true },
+          { icon: 'calendar', label: '일정에서 가져오기', onClick: () => setSchedule({}) },
           { icon: theme === 'dark' ? 'sun' : 'moon', label: theme === 'dark' ? '라이트 모드' : '다크 모드', onClick: toggleTheme, xsOnly: true },
           ...(install.installed ? [] : [{
             icon: 'install' as IconName, label: '앱 설치',
@@ -140,8 +155,8 @@ export function TopBar({ tab, panels }: { tab: TabKind; panels: Panels }) {
         ]} />
 
         <span className="divider" />
-        <button type="button" className="btn xs-hide" disabled={!!busy} onClick={savePng} title="현재 탭을 PNG로 저장">
-          <Icon name="download" size={15} /><span className="btn-label">{busy === 'PNG 저장' ? '저장 중…' : 'PNG'}</span>
+        <button type="button" className="btn" disabled={!!busy} onClick={savePng} title="현재 탭을 PNG로 저장">
+          <Icon name="download" size={15} /><span>{busy === 'PNG 저장' ? '…' : 'PNG'}</span>
         </button>
         <button type="button" className="btn primary" disabled={!!busy} onClick={savePdf} title="PDF 보고서 저장">
           <Icon name="download" size={15} /><span>{busy === 'PDF 저장' ? '…' : 'PDF'}</span>
@@ -156,7 +171,8 @@ export function TopBar({ tab, panels }: { tab: TabKind; panels: Panels }) {
         </button>
       </div>
 
-      {dialog && <ProjectsDialog onClose={() => setDialog(false)} />}
+      {dialog && <ProjectsDialog onClose={() => setDialog(false)} onNew={panels.openLeft} />}
+      {schedule && <ScheduleDialog notice={schedule.notice} onClose={() => setSchedule(null)} onCreated={panels.openLeft} />}
       {installHelp && <InstallDialog onClose={() => setInstallHelp(false)} />}
     </header>
   );

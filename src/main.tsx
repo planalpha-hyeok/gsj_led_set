@@ -7,6 +7,7 @@ import './styles/global.css';
 import './styles/layout.css';
 import './styles/ui.css';
 import './styles/report.css';
+import './styles/schedule.css';
 import App from './App';
 import { registerServiceWorker } from './store/pwa';
 
