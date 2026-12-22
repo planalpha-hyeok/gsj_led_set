@@ -42,7 +42,7 @@ export function MappingDiagram({ project: p, analysis: a, theme, activeIndex, cu
   return (
     <DiagramBase project={p} geom={g} theme={theme} title="데이터 배선" subtitle={subtitle}>
       <AssignedGrid project={p} geom={g} theme={theme} groups={ports.map((pr) => pr.cells)}
-        colorOf={(i) => portColor(i, theme)} nameOf={(i) => ports[i].label} activeGroup={activeIndex} />
+        colorOf={(i) => portColor(i, theme)} nameOf={(i) => ports[i].label} activeGroup={activeIndex} showResolution />
       {ports.map((pr) => (
         <RouteLine key={pr.id} cells={pr.cells} geom={g} color={portColor(pr.index, theme)}
           startLabel={pr.label.replace('U', '').replace('P', '')} labelColor={theme === 'light' ? '#ffffff' : '#0b0e12'}
