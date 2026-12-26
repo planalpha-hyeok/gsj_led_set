@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { groupEvents, siteName, type ScheduleGroup } from '../../core/scheduleParse';
 import { planFromSchedule, type SitePlan } from '../../core/scheduleProject';
-import { fetchLedEvents, getCalKey, setCalKey, type CalKey } from '../../store/scheduleApi';
-import { saveProject } from '../../store/persistence';
+import { syncSchedule, getCalKey, setCalKey, type CalKey } from '../../store/scheduleApi';
+import { saveProject, listProjects, normalizeProject } from '../../store/persistence';
 import { useProject } from '../../store/ProjectContext';
 import { Segmented } from '../ui/Field';
 import { Icon } from '../ui/Icon';
@@ -53,7 +53,7 @@ function PlanList({ plans }: { plans: SitePlan[] }) {
 
 /** 일정에서 가져오기: 일정을 고르면 개소마다 프로젝트를 만듦 */
 export function ScheduleDialog({ onClose, onCreated, notice }: { onClose: () => void; onCreated: () => void; notice?: string }) {
-  const { setProject } = useProject();
+  const { setProject, project } = useProject();
   const [source, setSource] = useState<Source>('server');
   const [calKey, setKeyState] = useState<CalKey | null>(getCalKey);
   const [load, setLoad] = useState<Load>({ state: 'idle' });
@@ -61,10 +61,12 @@ export function ScheduleDialog({ onClose, onCreated, notice }: { onClose: () => 
   const [pasteTitle, setPasteTitle] = useState('');
   const [pasteBody, setPasteBody] = useState('');
 
-  const refresh = useCallback(async (k: CalKey) => {
+  const refresh = useCallback(async (k: CalKey, force = false) => {
     setLoad({ state: 'loading' });
     try {
-      setLoad({ state: 'done', groups: groupEvents(await fetchLedEvents(k)) });
+      const events = await syncSchedule(k, force);
+      const current = getCalKey();
+      if (current?.name === k.name && current?.key === k.key) setLoad({ state: 'done', groups: groupEvents(events) });
     } catch (e) {
       setLoad({ state: 'error', message: (e as Error).message });
     }
@@ -75,9 +77,15 @@ export function ScheduleDialog({ onClose, onCreated, notice }: { onClose: () => 
   }, [source, calKey, load.state, refresh]);
 
   const plans = picked ? planFromSchedule(picked) : [];
+  const existing = picked?.id ? listProjects().filter(p => p.scheduleSource?.eventId === picked.id) : [];
+  const changed = existing.some(p => {
+    const a = p.scheduleSource!, b = plans[a.screen]?.project.scheduleSource;
+    return !b || a.from !== b.from || a.to !== b.to || a.width !== b.width || a.height !== b.height || a.pitch !== b.pitch;
+  });
 
   const create = () => {
     if (!plans.length) return;
+    saveProject(project);
     plans.forEach((p) => saveProject(p.project));
     setProject(plans[0].project);
     onCreated();
@@ -102,6 +110,14 @@ export function ScheduleDialog({ onClose, onCreated, notice }: { onClose: () => 
           </button>
         </>}>
         {plans.length > 1 && <p className="hint pad">LED가 {plans.length}개소라 개소마다 프로젝트를 따로 만듭니다. 첫 번째를 열고, 나머지는 "프로젝트" 목록에 저장됩니다.</p>}
+        {existing.length > 0 && <div className="hint pad">
+          <strong>기존 작업표 (실측값 및 배선 유지)</strong>
+          {changed && <p>일정 날짜 또는 규격이 변경되었습니다. 기존 실측값은 자동 변경하지 않습니다.</p>}
+          {existing.map(p => <button type="button" key={p.id} className="btn" onClick={() => {
+            saveProject(project); setProject(normalizeProject(p)); onClose();
+          }}>{p.name} 열기</button>)}
+          <p>아래 새 프로젝트 생성은 기존 저장본을 덮어쓰지 않습니다.</p>
+        </div>}
         <PlanList plans={plans} />
         <p className="hint pad">표시된 확인 항목은 일정에 값이 없거나 추정한 값입니다. 만든 뒤 설정 패널에서 고치세요.</p>
       </Modal>
@@ -121,7 +137,7 @@ export function ScheduleDialog({ onClose, onCreated, notice }: { onClose: () => 
         <>
           <div className="sched-head">
             <span>{calKey.name} 님 LED 일정 · 지난 30일 ~ 앞으로 90일</span>
-            <button type="button" className="icon-btn" title="새로고침" onClick={() => refresh(calKey)} disabled={load.state === 'loading'}>
+            <button type="button" className="icon-btn" title="새로고침" onClick={() => refresh(calKey, true)} disabled={load.state === 'loading'}>
               <Icon name="redo" size={15} />
             </button>
           </div>
@@ -130,13 +146,13 @@ export function ScheduleDialog({ onClose, onCreated, notice }: { onClose: () => 
           {load.state === 'done' && load.groups.length === 0 && <p className="hint pad">'LED'가 들어간 일정이 없습니다.</p>}
           {load.state === 'done' && load.groups.length > 0 && (
             <ul className="project-list">
-              {load.groups.map((g) => {
+              {load.groups.map((g, index) => {
                 const n = planFromSchedule(g).length;
                 return (
-                  <li key={g.title}>
+                  <li key={g.id ?? index}>
                     <button type="button" className="project-open" onClick={() => setPicked(g)}>
                       <strong>{g.site}</strong>
-                      <span className="mono">{period(g)}{n > 1 ? ` · ${n}개소` : ''}</span>
+                      <span className="mono">{period(g)}{g.location ? ' · ' + g.location : ''}{n > 1 ? ` · ${n}개소` : ''}</span>
                     </button>
                     <Icon name="chevron" size={15} className="sched-go" />
                   </li>

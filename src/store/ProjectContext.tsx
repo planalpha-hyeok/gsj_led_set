@@ -85,7 +85,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   // 변경 후 0.5초 뒤 자동 저장
   useEffect(() => {
     const t = setTimeout(() => saveProject(project), 500);
-    return () => clearTimeout(t);
+    const flush = () => saveProject(project);
+    window.addEventListener('pagehide', flush);
+    return () => { clearTimeout(t); window.removeEventListener('pagehide', flush); };
   }, [project]);
 
   const apply = useCallback((fn: (p: Project) => Project, key?: string) => dispatch({ type: 'apply', fn, key }), []);
@@ -113,7 +115,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     canRedo: state.future.length > 0,
     undo: () => dispatch({ type: 'undo' }),
     redo: () => dispatch({ type: 'redo' }),
-    setProject: (p) => dispatch({ type: 'load', project: p }),
+    setProject: (p) => { saveProject(project); saveProject(p); dispatch({ type: 'load', project: p }); },
     update: (patch, key) => apply((p) => ({ ...p, ...patch }), key),
     updateCabinetType: (id, patch) => apply((p) => ({
       ...p, cabinetTypes: p.cabinetTypes.map((t) => (t.id === id ? { ...t, ...patch, id } : t)),

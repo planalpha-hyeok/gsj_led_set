@@ -122,6 +122,7 @@ export function planFromSchedule(g: ScheduleGroup): SitePlan[] {
     const project: Project = {
       ...base,
       name,
+      ...(g.id ? {scheduleSource: {eventId:g.id,screen:i,from:g.from,to:g.to,width:sc?.W,height:sc?.H,pitch:p.pitch}} : {}),
       cabinetTypes: [type],
       cabinets: cab ? fillGrid(type, cab.nx, cab.ny, 0, 0, () => newId('k')) : [],
       controllerId: ctrl?.id ?? base.controllerId,

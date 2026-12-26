@@ -18,7 +18,7 @@ export async function importProjectJson(file: File): Promise<Project> {
   } catch {
     throw new Error('JSON 형식이 아닙니다');
   }
-  if (!raw || typeof raw !== 'object' || !('cabinet' in raw) || !('cols' in raw)) {
+  if (!raw || typeof raw !== 'object' || !(('cabinet' in raw && 'cols' in raw) || ('cabinetTypes' in raw && Array.isArray(raw.cabinetTypes) && 'cabinets' in raw && Array.isArray(raw.cabinets)))) {
     throw new Error('LED 프로젝트 파일이 아닙니다');
   }
   return { ...normalizeProject(raw as Partial<Project>), id: newId(), updatedAt: Date.now() };
