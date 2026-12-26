@@ -66,3 +66,28 @@ export async function fetchLedEvents(k: CalKey): Promise<ScheduleEvent[]> {
   if (!res.ok) throw new Error((data.error && ERROR_TEXT[data.error]) || `서버 오류(${res.status})입니다. 잠시 후 다시 시도해 주세요.`);
   return Array.isArray(data.events) ? data.events : [];
 }
+
+let cache: { key: CalKey; events: ScheduleEvent[]; time: number } | null = null;
+let inflight: { key: CalKey; promise: Promise<ScheduleEvent[]> } | null = null;
+const matches = (a: CalKey | null, b: CalKey) => a?.name === b.name && a?.key === b.key;
+export async function syncSchedule(k: CalKey, force = false): Promise<ScheduleEvent[]> {
+  if (!force && cache && matches(cache.key,k) && Date.now()-cache.time < 5*60000) return cache.events;
+  if (inflight && matches(inflight.key,k)) return inflight.promise;
+  const promise = fetchLedEvents(k).then(events => {
+    if (matches(getCalKey(),k)) cache = {key:k, events,time:Date.now()};
+    return events;
+  });
+  inflight = {key:k,promise};
+  try { return await promise; } finally { if (inflight?.promise === promise) inflight = null; }
+}
+export function startScheduleSync() {
+  const refresh = () => {
+    if (document.visibilityState === 'hidden') return;
+    const k = getCalKey(); if (k) void syncSchedule(k).catch(() => {});
+  };
+  window.addEventListener('online',refresh);
+  document.addEventListener('visibilitychange',refresh);
+  const id = setInterval(refresh,5*60000);
+  refresh();
+  return () => { window.removeEventListener('online',refresh); document.removeEventListener('visibilitychange',refresh); clearInterval(id); };
+}

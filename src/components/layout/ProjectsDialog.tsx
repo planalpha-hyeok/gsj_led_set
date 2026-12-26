@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { defaultProject, newId } from '../../store/defaults';
-import { deleteProject, listProjects, normalizeProject } from '../../store/persistence';
+import { deleteProject, listProjects, normalizeProject, saveProject, SYNC_CHANGE } from '../../store/persistence';
 import { useProject } from '../../store/ProjectContext';
 import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
+import { enableProjectSync, disableProjectSync, syncEnabled, syncStatus, STATUS_EVENT } from '../../store/projectSync';
 import type { Project } from '../../types';
 
 /** 목록 표시용 요약 (이전 버전 저장분도 변환해서 표시) */
@@ -17,6 +18,14 @@ function summary(raw: Project): string {
 export function ProjectsDialog({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
   const { project, setProject } = useProject();
   const [list, setList] = useState(listProjects);
+  const [sync, setSync] = useState(syncStatus);
+  useEffect(() => {
+    const refresh = () => setList(listProjects());
+    const update = () => setSync(syncStatus());
+    window.addEventListener(SYNC_CHANGE, refresh);
+    window.addEventListener(STATUS_EVENT, update);
+    return () => { window.removeEventListener(SYNC_CHANGE, refresh); window.removeEventListener(STATUS_EVENT, update); };
+  }, []);
 
   const open = (id: string) => {
     const p = list.find((x) => x.id === id);
@@ -41,6 +50,11 @@ export function ProjectsDialog({ onClose, onNew }: { onClose: () => void; onNew:
           <Icon name="plus" size={14} /> 새 프로젝트
         </button>
       </>}>
+      <div className="sched-head">
+        <button type="button" className="btn" onClick={() => { saveProject(project); void enableProjectSync(); }}>{syncEnabled() ? '지금 동기화' : '내 프로젝트 동기화 켜기'}</button>
+        {syncEnabled() && <button type="button" className="btn ghost" onClick={disableProjectSync}>자동 동기화 끄기</button>}
+      </div>
+      <p className="hint" role="status">{sync || (syncEnabled() ? '본인 프로젝트 자동 동기화' : '기기 내 저장')}</p>
       <ul className="project-list">
         {list.length === 0 && <li className="empty">저장된 프로젝트가 없습니다</li>}
         {list.map((p) => (

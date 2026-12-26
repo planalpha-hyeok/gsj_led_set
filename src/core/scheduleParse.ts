@@ -13,8 +13,10 @@ export interface ScheduleEvent {
   description?: string;
 }
 
-/** 같은 제목(여러 날 설치)을 하나로 묶은 일정 */
+/** 고유 일정 ID 기준의 개별 일정 */
 export interface ScheduleGroup {
+  id?: string;
+  location?: string;
   title: string;
   /** 제목에서 앞의 [지역]을 뺀 현장 이름 */
   site: string;
@@ -79,21 +81,23 @@ export function siteName(title: string): string {
   return s || title.trim() || '(제목 없음)';
 }
 
-/** 같은 제목의 일정을 묶음 (최근 시작일 순). 본문은 가장 긴 것을 사용 */
+/** 일정 ID가 없는 항목도 제목만으로 합치지 않는다. 종료일은 종일/자정에 배타적이다. */
 export function groupEvents(events: ScheduleEvent[]): ScheduleGroup[] {
-  const g = new Map<string, ScheduleGroup>();
+  const seen = new Set<string>();
+  const groups: ScheduleGroup[] = [];
   for (const e of events) {
+    const id = e.id?.trim() || undefined;
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
     const title = e.title?.trim() || '(제목 없음)';
-    const d = (e.start ?? '').slice(0, 10);
-    const desc = e.description ?? '';
-    let x = g.get(title);
-    if (!x) {
-      x = { title, site: siteName(title), from: d, to: d, desc };
-      g.set(title, x);
+    const from = (e.start ?? '').slice(0, 10);
+    const end = e.end ?? '';
+    let to = end.slice(0, 10) || from;
+    if (to > from && (/^\d{4}-\d{2}-\d{2}$/.test(end) || /T00:00(?:\:00(?:\.0+)?)?(?:Z|[+-]\d{2}:\d{2})?$/.test(end))) {
+      const t = Date.parse(to + 'T00:00:00Z');
+      if (Number.isFinite(t)) to = new Date(t - 86400000).toISOString().slice(0, 10);
     }
-    if (d && (!x.from || d < x.from)) x.from = d;
-    if (d && d > x.to) x.to = d;
-    if (desc.length > x.desc.length) x.desc = desc;
+    groups.push({ id, title, site: siteName(title), from, to: to < from ? from : to, desc: e.description ?? '', location: e.location });
   }
-  return [...g.values()].sort((a, b) => (a.from < b.from ? 1 : a.from > b.from ? -1 : 0));
+  return groups.sort((a, b) => b.from.localeCompare(a.from));
 }

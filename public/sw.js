@@ -3,7 +3,7 @@
  * - 인터넷이 되면 항상 최신 파일을 받고(네트워크 우선), 받은 파일을 저장해 둔다
  * - 인터넷이 안 되면 저장해 둔 파일로 실행 (현장에서 오프라인 사용)
  */
-const CACHE = 'led-planner-v1';
+const CACHE = 'led-planner-v2';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -14,7 +14,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('led-planner-v') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
