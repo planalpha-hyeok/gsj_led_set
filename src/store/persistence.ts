@@ -6,45 +6,71 @@ import { migrateCabinetSpec, migrateToV3 } from './migrate';
  * 브라우저 내부 저장 (localStorage)
  * 브라우저 데이터를 지우면 사라지므로, 중요한 프로젝트는 JSON 파일로 내보내서 보관
  */
-const KEY_PROJECTS = 'gsj-led:projects';
-const KEY_CURRENT = 'gsj-led:current';
+const BASE_PROJECTS = 'gsj-led:projects';
+const BASE_CURRENT = 'gsj-led:current';
+export const OWNER_KEY = 'gsj-led:owner';
+export const readOwner = () => { try { return localStorage.getItem(OWNER_KEY) || ''; } catch { return ''; } };
+export const projectOwner = readOwner();
+export const scopeKey = (k: string, owner = projectOwner) => owner ? k + ':owner:' + encodeURIComponent(owner) : k;
+const KEY_PROJECTS = scopeKey(BASE_PROJECTS);
+const KEY_CURRENT = scopeKey(BASE_CURRENT);
+export const SYNC_CHANGE = 'gsj-led:project-change';
+export function selectOwner(owner: string, migrateLegacy: boolean) {
+  if (projectOwner === owner) return;
+  if (!projectOwner && migrateLegacy) {
+    const old = readAll(true), key = scopeKey(BASE_PROJECTS, owner);
+    const target = JSON.parse(localStorage.getItem(key) || '{}') as Record<string, Project>;
+    for (const [id, p] of Object.entries(old)) {
+      if (!target[id]) target[id] = p;
+      else if (JSON.stringify(target[id]) !== JSON.stringify(p)) {
+        let n = id + '-local'; let i = 2;
+        while (target[n]) n = id + '-local-' + i++;
+        target[n] = {...p, id:n, name: p.name + ' (기기 복사본)'};
+      }
+    }
+    localStorage.setItem(key, JSON.stringify(target));
+    const current = localStorage.getItem(BASE_CURRENT);
+    if (current && !localStorage.getItem(scopeKey(BASE_CURRENT,owner))) localStorage.setItem(scopeKey(BASE_CURRENT,owner),current);
+  }
+  localStorage.setItem(OWNER_KEY,owner);
+}
+export function rememberProject(id: string) { try { localStorage.setItem(KEY_CURRENT, id); } catch { /* 작업표 데이터는 유지 */ } }
 
-function readAll(): Record<string, Project> {
+export function readAll(strict = false): Record<string, Project> {
   try {
     const raw = localStorage.getItem(KEY_PROJECTS);
-    return raw ? (JSON.parse(raw) as Record<string, Project>) : {};
-  } catch {
-    return {};
+    const p = raw ? JSON.parse(raw) : {};
+    if (!p || typeof p !== 'object' || Array.isArray(p)) throw Error('invalid projects');
+    return Object.assign(Object.create(null),p);
+  } catch (e) {
+    if (strict) throw e;
+    return Object.create(null);
   }
 }
 
-function writeAll(all: Record<string, Project>): void {
-  try {
-    localStorage.setItem(KEY_PROJECTS, JSON.stringify(all));
-  } catch {
-    /* 저장 불가 (사생활 보호 모드 등) → 무시 */
-  }
+export function writeAll(all: Record<string, Project>): void {
+  localStorage.setItem(KEY_PROJECTS, JSON.stringify(all));
+  window.dispatchEvent(new Event(SYNC_CHANGE));
 }
 
 export function listProjects(): Project[] {
   return Object.values(readAll()).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export function saveProject(p: Project): void {
-  const all = readAll();
-  all[p.id] = p;
-  writeAll(all);
+export function saveProject(p: Project): boolean {
   try {
+    const all = readAll(true);
+    all[p.id] = p;
+    writeAll(all);
     localStorage.setItem(KEY_CURRENT, p.id);
+    return true;
   } catch {
-    /* 무시 */
+    return false;
   }
 }
 
 export function deleteProject(id: string): void {
-  const all = readAll();
-  delete all[id];
-  writeAll(all);
+  try { const all = readAll(true); delete all[id]; writeAll(all); } catch { window.alert('저장본 삭제 실패: 기존 작업표 유지'); }
 }
 
 export function loadInitialProject(): Project {

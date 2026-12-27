@@ -8,7 +8,8 @@ import { InstallDialog } from './InstallDialog';
 import { Icon, type IconName } from '../ui/Icon';
 import { ProjectsDialog } from './ProjectsDialog';
 import { ScheduleDialog } from '../schedule/ScheduleDialog';
-import { readCalKeyFromHash } from '../../store/scheduleApi';
+import { readCalKeyFromHash, startScheduleSync } from '../../store/scheduleApi';
+import { startProjectSync } from '../../store/projectSync';
 import type { Panels } from './usePanels';
 import type { TabKind } from './Workspace';
 
@@ -103,6 +104,9 @@ export function TopBar({ tab, panels }: { tab: TabKind; panels: Panels }) {
     window.addEventListener('hashchange', check);
     return () => window.removeEventListener('hashchange', check);
   }, []);
+
+  useEffect(() => startScheduleSync(), []);
+  useEffect(() => startProjectSync(), []);
 
   const toggleTheme = () => setTheme(theme === 'dark' ? 'light' : 'dark');
   const savePng = () => run('PNG 저장', () => exportPng(tab, project, analysis, theme));

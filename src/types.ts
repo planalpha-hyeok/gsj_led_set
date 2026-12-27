@@ -127,6 +127,7 @@ export interface Project {
   id: string;
   name: string;
   updatedAt: number;
+  scheduleSource?: { eventId: string; screen: number; from: string; to: string; width?: number; height?: number; pitch?: number };
   /** 캐비닛 종류 (크기·해상도·전력이 각각 다를 수 있음) */
   cabinetTypes: CabinetSpec[];
   /** 화면에 배치된 캐비닛. 빈칸 허용, 겹침은 오류 */

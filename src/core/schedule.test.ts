@@ -34,16 +34,17 @@ describe('일정 본문 읽기', () => {
     expect(p.cab).toBeUndefined();
   });
 
-  it('제목 [지역] 제거, 같은 제목 묶기', () => {
+  it('제목 [지역] 제거, 같은 제목도 개별 일정', () => {
     expect(siteName('[부산] 카카오AI센터 LED')).toBe('카카오AI센터 LED');
     const g = groupEvents([
-      { title: '[서울] A현장', start: '2026-12-02', description: '짧음' },
-      { title: '[서울] A현장', start: '2026-12-01', description: '더 긴 본문' },
+      { id: 'a', title: '[서울] A현장', start: '2026-12-02', end: '2026-12-04', description: '짧음' },
+      { id: 'b', title: '[서울] A현장', start: '2026-12-01', description: '더 긴 본문' },
       { title: '[대구] B현장', start: '2026-12-10', description: '' },
     ]);
-    expect(g.length).toBe(2);
+    expect(g.length).toBe(3);
     expect(g[0].site).toBe('B현장');
-    expect(g[1]).toMatchObject({ from: '2026-12-01', to: '2026-12-02', desc: '더 긴 본문' });
+    expect(g[1]).toMatchObject({ id: 'a', from: '2026-12-02', to: '2026-12-03', desc: '짧음' });
+    expect(g[2]).toMatchObject({ id: 'b', desc: '더 긴 본문' });
   });
 });
 
