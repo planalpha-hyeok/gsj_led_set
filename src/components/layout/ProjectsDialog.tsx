@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { defaultProject, newId } from '../../store/defaults';
-import { deleteProject, listProjects, normalizeProject, saveProject, SYNC_CHANGE } from '../../store/persistence';
+import { deleteProject, listProjects, normalizeProject, SYNC_CHANGE } from '../../store/persistence';
 import { useProject } from '../../store/ProjectContext';
 import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
@@ -16,7 +16,7 @@ function summary(raw: Project): string {
 
 /** 브라우저에 저장된 프로젝트 목록 */
 export function ProjectsDialog({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
-  const { project, setProject } = useProject();
+  const { project, setProject, flushProject } = useProject();
   const [list, setList] = useState(listProjects);
   const [sync, setSync] = useState(syncStatus);
   useEffect(() => {
@@ -28,7 +28,7 @@ export function ProjectsDialog({ onClose, onNew }: { onClose: () => void; onNew:
   }, []);
 
   const open = (id: string) => {
-    const p = list.find((x) => x.id === id);
+    const p = listProjects().find((x) => x.id === id);
     if (p) setProject(normalizeProject(p));
     onClose();
   };
@@ -51,7 +51,7 @@ export function ProjectsDialog({ onClose, onNew }: { onClose: () => void; onNew:
         </button>
       </>}>
       <div className="sched-head">
-        <button type="button" className="btn" onClick={() => { saveProject(project); void enableProjectSync(); }}>{syncEnabled() ? '지금 동기화' : '내 프로젝트 동기화 켜기'}</button>
+        <button type="button" className="btn" onClick={() => { if (flushProject()) void enableProjectSync(); }}>{syncEnabled() ? '지금 동기화' : '내 프로젝트 동기화 켜기'}</button>
         {syncEnabled() && <button type="button" className="btn ghost" onClick={disableProjectSync}>자동 동기화 끄기</button>}
       </div>
       <p className="hint" role="status">{sync || (syncEnabled() ? '본인 프로젝트 자동 동기화' : '기기 내 저장')}</p>

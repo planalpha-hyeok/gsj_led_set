@@ -53,7 +53,7 @@ function PlanList({ plans }: { plans: SitePlan[] }) {
 
 /** 일정에서 가져오기: 일정을 고르면 개소마다 프로젝트를 만듦 */
 export function ScheduleDialog({ onClose, onCreated, notice }: { onClose: () => void; onCreated: () => void; notice?: string }) {
-  const { setProject, project } = useProject();
+  const { setProject, flushProject } = useProject();
   const [source, setSource] = useState<Source>('server');
   const [calKey, setKeyState] = useState<CalKey | null>(getCalKey);
   const [load, setLoad] = useState<Load>({ state: 'idle' });
@@ -85,8 +85,8 @@ export function ScheduleDialog({ onClose, onCreated, notice }: { onClose: () => 
 
   const create = () => {
     if (!plans.length) return;
-    saveProject(project);
-    plans.forEach((p) => saveProject(p.project));
+    if (!flushProject()) return;
+    if (!plans.every((p) => saveProject(p.project))) { window.alert('작업표 저장 실패 · 기존 저장본 유지'); return; }
     setProject(plans[0].project);
     onCreated();
     onClose();
@@ -114,7 +114,8 @@ export function ScheduleDialog({ onClose, onCreated, notice }: { onClose: () => 
           <strong>기존 작업표 (실측값 및 배선 유지)</strong>
           {changed && <p>일정 날짜 또는 규격이 변경되었습니다. 기존 실측값은 자동 변경하지 않습니다.</p>}
           {existing.map(p => <button type="button" key={p.id} className="btn" onClick={() => {
-            saveProject(project); setProject(normalizeProject(p)); onClose();
+            const latest = listProjects().find(x => x.id === p.id);
+            if (latest) setProject(normalizeProject(latest)); onClose();
           }}>{p.name} 열기</button>)}
           <p>아래 새 프로젝트 생성은 기존 저장본을 덮어쓰지 않습니다.</p>
         </div>}

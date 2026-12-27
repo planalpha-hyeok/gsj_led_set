@@ -17,11 +17,13 @@ describe('private project sync', () => {
     expect(validSnapshot(got)).toBe(true);
     expect(canonical(mergeSnapshots(got,got,got))).toBe(canonical(got));
   });
-  it('remote edit to open local project is kept as copy, not applied to active edit', () => {
+  it('untouched local saved project accepts remote edit without a conflict copy', () => {
     const base = {a:record('a','base')};
     const r = {a:{...base.a,state:{...base.a.state,name:'remote'}}};
-    expect(mergeSnapshots(base,base,r,'a').a.state.name).toBe('base');
-    expect(mergeSnapshots(base,base,r,'a')['a-sync-conflict'].state.name).toBe('remote (동기화 충돌)');
+    const got = mergeSnapshots(base,base,r);
+    expect(got.a.state.name).toBe('remote');
+    expect(Object.keys(got)).toEqual(['a']);
+    expect(mergeSnapshots({}, {}, got).a.state.name).toBe('remote');
   });
   it('delete vs edit keeps edit and one-sided deletion applies', () => {
     const base = {a:record('a','base')};

@@ -9,14 +9,13 @@ export const canonical = (v: unknown): string => {
   return '{' + Object.keys(o).sort().map(k => JSON.stringify(k) + ':' + canonical(o[k])).join(',') + '}';
 };
 const same = (a?: RecordItem, b?: RecordItem) => !a || !b ? a === b : canonical(a.state) === canonical(b.state);
-export function mergeSnapshots(base: Snapshot, local: Snapshot, remote: Snapshot, activeId = ''): Snapshot {
+export function mergeSnapshots(base: Snapshot, local: Snapshot, remote: Snapshot): Snapshot {
   const out: Snapshot = Object.create(null);
   const conflicts: [string, RecordItem][] = [];
   const get = (p: Snapshot, k: string) => Object.prototype.hasOwnProperty.call(p, k) ? p[k] : undefined;
   for (const id of new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)])) {
     const a = get(base, id), l = get(local, id), r = get(remote, id);
     if (same(l,r)) { if (l) out[id] = l; }
-    else if (id === activeId && l) { out[id] = l; if (r && !same(a,r)) conflicts.push([id,r]); }
     else if (same(a,l)) { if (r) out[id] = r; }
     else if (same(a,r)) { if (l) out[id] = l; }
     else if (!l || !r) { out[id] = (l || r)!; }

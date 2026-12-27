@@ -34,7 +34,7 @@ export function selectOwner(owner: string, migrateLegacy: boolean) {
   }
   localStorage.setItem(OWNER_KEY,owner);
 }
-export function activeProjectId() { return localStorage.getItem(KEY_CURRENT) || ''; }
+export function rememberProject(id: string) { try { localStorage.setItem(KEY_CURRENT, id); } catch { /* 작업표 데이터는 유지 */ } }
 
 export function readAll(strict = false): Record<string, Project> {
   try {
@@ -57,14 +57,15 @@ export function listProjects(): Project[] {
   return Object.values(readAll()).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export function saveProject(p: Project): void {
+export function saveProject(p: Project): boolean {
   try {
     const all = readAll(true);
     all[p.id] = p;
     writeAll(all);
     localStorage.setItem(KEY_CURRENT, p.id);
+    return true;
   } catch {
-    /* 무시 */
+    return false;
   }
 }
 

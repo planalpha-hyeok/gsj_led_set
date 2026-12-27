@@ -1,4 +1,4 @@
-import { activeProjectId, projectOwner, readAll, scopeKey, selectOwner, SYNC_CHANGE, writeAll } from './persistence';
+import { projectOwner, readAll, scopeKey, selectOwner, SYNC_CHANGE, writeAll } from './persistence';
 import { canonical, mergeSnapshots, validSnapshot, type Snapshot } from './projectSyncCore';
 import { getCalKey } from './scheduleApi';
 
@@ -41,7 +41,7 @@ export async function syncProjects() {
       const local = snapshot();
       const base: unknown = JSON.parse(localStorage.getItem(BASE) || '{}');
       if (!validSnapshot(local) || !validSnapshot(base)) throw Error('기기 데이터 오류 · 기기 저장 유지');
-      const merged = mergeSnapshots(base,local,data.projects,activeProjectId());
+      const merged = mergeSnapshots(base,local,data.projects);
       const body = JSON.stringify({revision:data.revision,projects:merged});
       if (new TextEncoder().encode(body).length > 1048576) throw Error('동기화 용량 초과 · 기기 저장 유지');
       if (canonical(merged) !== canonical(data.projects)) {
@@ -55,8 +55,8 @@ export async function syncProjects() {
       if (!same()) return;
       const latest = snapshot();
       if (!validSnapshot(latest)) throw Error('기기 데이터 오류 · 기기 저장 유지');
-      const final = mergeSnapshots(local,latest,merged,activeProjectId());
-      // 저장 중 바뀐 입력을 그대로 유지하며 원격 변경은 별도 복사본으로 보존.
+      const final = mergeSnapshots(local,latest,merged);
+      // 실제로 양쪽에서 변경된 저장본만 별도 복사본으로 보존.
       if (canonical(final) !== canonical(latest)) writeAll(Object.fromEntries(Object.entries(final).map(([id,r]) => [id,r.state])));
       localStorage.setItem(BASE,JSON.stringify(merged));
       if (canonical(final) !== canonical(merged)) pending = true;

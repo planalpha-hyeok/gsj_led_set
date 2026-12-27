@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { analyze, type Analysis } from '../core/analyze';
 import type { CabinetInstance, CabinetSpec, DataRun, PowerRun, PowerSettings, Project } from '../types';
-import { loadInitialProject, saveProject } from './persistence';
+import { loadInitialProject, normalizeProject, readAll, rememberProject, saveProject, SYNC_CHANGE } from './persistence';
+import { editorSavePlan, sameProject, shouldRefreshEditor, type EditorBaseline } from './editorSync';
+import { newId } from './defaults';
 import { pruneRuns } from './wiringOps';
 
 /**
@@ -61,6 +63,7 @@ interface ProjectStore {
   undo: () => void;
   redo: () => void;
   setProject: (p: Project) => void;
+  flushProject: () => boolean;
   update: (patch: Partial<Project>, key?: string) => void;
   /** 캐비닛 종류 수정 (id는 유지) */
   updateCabinetType: (id: string, patch: Partial<CabinetSpec>) => void;
@@ -82,13 +85,86 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }));
   const { project } = state;
 
-  // 변경 후 0.5초 뒤 자동 저장
+
+  const current = useRef(project);
+  current.current = project;
+  const [initialBaseline] = useState<EditorBaseline>(() => ({ draft: project, saved: readAll()[project.id] }));
+  const baseline = useRef(initialBaseline);
+  const writing = useRef(false);
+  const notifiedDeleted = useRef<string | null>(null);
+
+  const flushProject = useCallback(() => {
+    try {
+      const draft = current.current, all = readAll(true);
+      const saved = all[draft.id], action = editorSavePlan(baseline.current, draft, saved);
+      if (action === 'skip') {
+        if (saved && sameProject(draft, saved)) baseline.current = { draft, saved };
+        return true;
+      }
+      let next = draft;
+      if (action === 'copy') {
+        let id = newId(); while (all[id]) id = newId();
+        next = { ...draft, id, name: draft.name + ' (편집 충돌)', updatedAt: Date.now() };
+      }
+      writing.current = true;
+      try {
+        if (!saveProject(next)) { window.alert('저장 실패: 현재 입력값은 유지됩니다. 파일 저장으로 보관하세요.'); return false; }
+      } finally { writing.current = false; }
+      baseline.current = { draft: next, saved: next };
+      current.current = next;
+      if (action === 'copy') {
+        dispatch({ type: 'load', project: next });
+        window.alert('다른 기기의 저장본을 보호하기 위해 현재 편집값을 별도 프로젝트로 저장했습니다.');
+      }
+      return true;
+    } catch {
+      window.alert('저장본을 읽지 못했습니다. 현재 입력값은 유지됩니다.');
+      return false;
+    }
+  }, []);
+
+  // 실제 변경만 저장. 동기화 중 저장본이 갱신되어도 미수정 편집기를 다시 기록하지 않는다.
   useEffect(() => {
-    const t = setTimeout(() => saveProject(project), 500);
-    const flush = () => saveProject(project);
+    const t = setTimeout(flushProject, 500);
+    const flush = () => { flushProject(); };
     window.addEventListener('pagehide', flush);
     return () => { clearTimeout(t); window.removeEventListener('pagehide', flush); };
-  }, [project]);
+  }, [project, flushProject]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (writing.current) return;
+      const draft = current.current, saved = readAll()[draft.id];
+      if (!saved && baseline.current.saved && sameProject(baseline.current.draft, draft) && notifiedDeleted.current !== draft.id) {
+        notifiedDeleted.current = draft.id;
+        window.alert('이 프로젝트가 다른 기기에서 삭제되었습니다. 현재 화면을 유지하되 다시 편집하면 복사본으로 저장합니다.');
+      }
+      if (!shouldRefreshEditor(baseline.current, draft, saved)) return;
+      notifiedDeleted.current = null;
+      const next = normalizeProject(saved);
+      baseline.current = { draft: next, saved };
+      current.current = next;
+      dispatch({ type: 'load', project: next });
+    };
+    window.addEventListener(SYNC_CHANGE, refresh);
+    const storage = () => refresh();
+    window.addEventListener('storage', storage);
+    return () => { window.removeEventListener(SYNC_CHANGE, refresh); window.removeEventListener('storage', storage); };
+  }, []);
+  
+  const setProject = useCallback((p: Project) => {
+    const before = readAll()[p.id];
+    const alreadyOpen = p.id === current.current.id && before && sameProject(normalizeProject(before), p);
+    if (!flushProject() || alreadyOpen) return;
+    const saved = readAll()[p.id];
+    const matches = saved && sameProject(normalizeProject(saved), p);
+    // 가져온 파일과 같은 ID의 저장본이 있어도 내용이 다르면 복사본으로 보존한다.
+    baseline.current = { draft: p, saved: matches ? saved : undefined };
+    current.current = p;
+    notifiedDeleted.current = null;
+    rememberProject(p.id);
+    dispatch({ type: 'load', project: p });
+  }, [flushProject]);
 
   const apply = useCallback((fn: (p: Project) => Project, key?: string) => dispatch({ type: 'apply', fn, key }), []);
 
@@ -115,7 +191,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     canRedo: state.future.length > 0,
     undo: () => dispatch({ type: 'undo' }),
     redo: () => dispatch({ type: 'redo' }),
-    setProject: (p) => { saveProject(project); saveProject(p); dispatch({ type: 'load', project: p }); },
+    setProject,
+    flushProject,
     update: (patch, key) => apply((p) => ({ ...p, ...patch }), key),
     updateCabinetType: (id, patch) => apply((p) => ({
       ...p, cabinetTypes: p.cabinetTypes.map((t) => (t.id === id ? { ...t, ...patch, id } : t)),
@@ -138,7 +215,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       const runs = fn(p.powerRuns);
       return runs === p.powerRuns ? p : { ...p, powerRuns: runs };
     }, key),
-  }), [project, analysis, state.past.length, state.future.length, apply]);
+  }), [project, analysis, state.past.length, state.future.length, apply, setProject, flushProject]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }
